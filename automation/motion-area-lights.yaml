@@ -1,0 +1,95 @@
+blueprint:
+  name: Motion-Activated Area Lights
+  description: >-
+    Turns on all lights in a selected area when any of the selected motion
+    sensors detects motion, and turns them off once **all** sensors have been
+    clear for a configurable time.
+
+
+    Designed to run as multiple instances sharing the same motion sensors —
+    give each instance its own unique area. Works alongside Adaptive Lighting
+    (lights are turned on without brightness/color data so Adaptive Lighting
+    can apply its values).
+  domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    light_area:
+      name: Lighting Area
+      description: >-
+        Area whose lights will be controlled. Use a unique area per instance
+        of this blueprint.
+      selector:
+        area:
+          entity:
+            - domain: light
+    motion_sensors:
+      name: Motion Sensors
+      description: Motion sensors that trigger the lights (e.g. Arlo / aarlo motion sensors).
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: binary_sensor
+              device_class: motion
+    no_motion_wait:
+      name: Time to Remain On
+      description: How long all sensors must be clear before the lights turn off.
+      default:
+        minutes: 2
+      selector:
+        duration: {}
+    off_transition:
+      name: Turn-Off Transition
+      description: Fade-out time (seconds) when turning the lights off.
+      default: 15
+      selector:
+        number:
+          min: 0
+          max: 300
+          unit_of_measurement: seconds
+          mode: slider
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  motion_sensors: !input motion_sensors
+
+triggers:
+  - trigger: state
+    entity_id: !input motion_sensors
+    from: "off"
+    to: "on"
+    id: motion_detected
+  - trigger: state
+    entity_id: !input motion_sensors
+    from: "on"
+    to: "off"
+    for: !input no_motion_wait
+    id: motion_cleared
+
+conditions: []
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: motion_detected
+        sequence:
+          - action: light.turn_on
+            target:
+              area_id: !input light_area
+      - conditions:
+          - condition: trigger
+            id: motion_cleared
+          # Only turn off when every sensor is clear, not just the one that fired
+          - condition: template
+            value_template: >-
+              {{ motion_sensors | select('is_state', 'on') | list | count == 0 }}
+        sequence:
+          - action: light.turn_off
+            data:
+              transition: !input off_transition
+            target:
+              area_id: !input light_area

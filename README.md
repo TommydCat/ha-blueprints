@@ -8,10 +8,10 @@ These are imported by URL, not through the Marketplace or HACS. Neither one inst
 ### Motion-Activated Area Lights
 `blueprints/automation/motion-area-lights.yaml`
 
-[![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FOWNER%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion-area-lights.yaml)
+[![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FTommydCat%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion-area-lights.yaml)
 
 Or go to **Settings → Automations & Scenes → Blueprints → Import Blueprint** and paste:
-`https://github.com/OWNER/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml`
+`https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml`
 
 Turns on every light in a selected area on motion, and turns them off after all selected sensors have been clear for a set time.
 

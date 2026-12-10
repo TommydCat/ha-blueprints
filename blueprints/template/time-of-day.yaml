@@ -1,0 +1,86 @@
+blueprint:
+  name: Time of Day
+  description: >-
+    Combines four period binary sensors (for example Times of the Day / `tod`
+    sensors) into a single **Time of Day** sensor.
+
+
+    The first sensor that is on wins, checked in this order: Morning,
+    Afternoon, Evening, Night. If none are on, the sensor shows the fallback
+    state (default `Day`).
+
+
+    Intended as a shared dependency for other blueprints, such as
+    Motion-Activated Area Lights.
+  domain: template
+  author: TommydCat
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    morning_sensor:
+      name: Morning Sensor
+      default: binary_sensor.morning
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    afternoon_sensor:
+      name: Afternoon Sensor
+      default: binary_sensor.afternoon
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    evening_sensor:
+      name: Evening Sensor
+      default: binary_sensor.evening
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    night_sensor:
+      name: Night Sensor
+      default: binary_sensor.night
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    fallback_state:
+      name: Fallback State
+      description: State shown when none of the period sensors are on.
+      default: Day
+      selector:
+        text: {}
+
+variables:
+  morning_sensor: !input morning_sensor
+  afternoon_sensor: !input afternoon_sensor
+  evening_sensor: !input evening_sensor
+  night_sensor: !input night_sensor
+  fallback_state: !input fallback_state
+
+sensor:
+  state: >-
+    {% if is_state(morning_sensor, 'on') %}
+      Morning
+    {% elif is_state(afternoon_sensor, 'on') %}
+      Afternoon
+    {% elif is_state(evening_sensor, 'on') %}
+      Evening
+    {% elif is_state(night_sensor, 'on') %}
+      Night
+    {% else %}
+      {{ fallback_state }}
+    {% endif %}
+  icon: >-
+    {% if is_state(morning_sensor, 'on') %}
+      mdi:weather-sunset-up
+    {% elif is_state(afternoon_sensor, 'on') %}
+      mdi:weather-sunny
+    {% elif is_state(evening_sensor, 'on') %}
+      mdi:weather-sunset-down
+    {% elif is_state(night_sensor, 'on') %}
+      mdi:weather-night
+    {% else %}
+      mdi:theme-light-dark
+    {% endif %}

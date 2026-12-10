@@ -2,14 +2,19 @@ blueprint:
   name: Motion-Activated Area Lights
   description: >-
     Turns on all lights in a selected area when any of the selected motion
-    sensors detects motion, and turns them off once **all** sensors have been
-    clear for a configurable time.
+    sensors detects motion. Once **all** sensors are clear, a dedicated timer
+    helper starts; when it finishes, the lights turn off.
+
+
+    **Requires one timer helper per instance** (Settings → Devices & services →
+    Helpers → Create helper → Timer, with *Restore* enabled). Never share a
+    timer between instances.
 
 
     Designed to run as multiple instances sharing the same motion sensors —
-    give each instance its own unique area. Works alongside Adaptive Lighting
-    (lights are turned on without brightness/color data so Adaptive Lighting
-    can apply its values).
+    give each instance its own unique area and timer. Works alongside Adaptive
+    Lighting (lights are turned on without brightness/color data so Adaptive
+    Lighting can apply its values).
   domain: automation
   source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml
   homeassistant:
@@ -33,9 +38,19 @@ blueprint:
           filter:
             - domain: binary_sensor
               device_class: motion
+    off_timer:
+      name: Off Timer
+      description: >-
+        A dedicated timer helper for this instance. Create one per instance
+        and enable Restore. Its configured duration is ignored; Time to Remain
+        On is used instead.
+      selector:
+        entity:
+          filter:
+            - domain: timer
     no_motion_wait:
       name: Time to Remain On
-      description: How long all sensors must be clear before the lights turn off.
+      description: How long the lights stay on after all sensors are clear.
       default:
         minutes: 2
       selector:
@@ -51,11 +66,19 @@ blueprint:
           unit_of_measurement: seconds
           mode: slider
 
-mode: restart
+mode: queued
+max: 10
 max_exceeded: silent
 
 variables:
   motion_sensors: !input motion_sensors
+  off_timer: !input off_timer
+  light_area: !input light_area
+  all_clear: >-
+    {{ motion_sensors | select('is_state', 'on') | list | count == 0 }}
+  area_lights_on: >-
+    {{ area_entities(light_area) | select('match', 'light\.')
+       | select('is_state', 'on') | list | count > 0 }}
 
 triggers:
   - trigger: state
@@ -67,13 +90,23 @@ triggers:
     entity_id: !input motion_sensors
     from: "on"
     to: "off"
-    for: !input no_motion_wait
     id: motion_cleared
+  # The single off trigger. timer.cancel does not fire this event.
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: !input off_timer
+    id: timer_finished
+  # Catches a timer that expired while Home Assistant was down.
+  - trigger: homeassistant
+    event: start
+    id: ha_start
 
 conditions: []
 
 actions:
   - choose:
+      # Motion: lights on, hold the countdown while motion is active.
       - conditions:
           - condition: trigger
             id: motion_detected
@@ -81,16 +114,55 @@ actions:
           - action: light.turn_on
             target:
               area_id: !input light_area
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: !input off_timer
+                    state: idle
+            then:
+              - action: timer.cancel
+                target:
+                  entity_id: !input off_timer
+
+      # All sensors clear: start (or restart) the countdown.
       - conditions:
           - condition: trigger
             id: motion_cleared
-          # Only turn off when every sensor is clear, not just the one that fired
           - condition: template
-            value_template: >-
-              {{ motion_sensors | select('is_state', 'on') | list | count == 0 }}
+            value_template: "{{ all_clear }}"
+        sequence:
+          - action: timer.start
+            target:
+              entity_id: !input off_timer
+            data:
+              duration: !input no_motion_wait
+
+      # Timer finished: lights off.
+      - conditions:
+          - condition: trigger
+            id: timer_finished
+          - condition: template
+            value_template: "{{ all_clear }}"
         sequence:
           - action: light.turn_off
-            data:
-              transition: !input off_transition
             target:
               area_id: !input light_area
+            data:
+              transition: !input off_transition
+
+      # Startup: timer idle, no motion, lights still on -> it expired while down.
+      - conditions:
+          - condition: trigger
+            id: ha_start
+          - condition: state
+            entity_id: !input off_timer
+            state: idle
+          - condition: template
+            value_template: "{{ all_clear and area_lights_on }}"
+        sequence:
+          - action: light.turn_off
+            target:
+              area_id: !input light_area
+            data:
+              transition: !input off_transition

@@ -13,16 +13,53 @@ These are imported by URL, not through the Marketplace or HACS. Neither one inst
 Or go to **Settings → Automations & Scenes → Blueprints → Import Blueprint** and paste:
 `https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml`
 
-Turns on every light in a selected area on motion, and turns them off after all selected sensors have been clear for a set time.
+Turns on every light in a selected area on motion. When all selected sensors are clear, a timer starts. When the timer finishes, the lights turn off.
 
 | Input | Description | Default |
 |---|---|---|
 | Lighting Area | Area whose lights are controlled (one area per instance) | — |
 | Motion Sensors | One or more `binary_sensor` motion entities (e.g. Arlo) | — |
-| Time to Remain On | How long all sensors must be clear before turning off | 2 min |
+| Off Timer | A dedicated timer helper (one per instance) | — |
+| Time to Remain On | How long the lights stay on after all sensors are clear | 2 min |
 | Turn-Off Transition | Fade-out time in seconds | 15 |
 
-You can run several instances with the same sensors as long as each one uses its own area. Adaptive Lighting still works: lights are turned on with no brightness or color data, so Adaptive Lighting sets those values.
+You can run several instances with the same sensors as long as each one uses its own area **and its own timer**. Adaptive Lighting still works: lights are turned on with no brightness or color data, so Adaptive Lighting sets those values.
+
+#### Prerequisite: one timer helper per instance
+
+A blueprint can't create helpers, so create a timer for each instance before setting it up:
+
+1. Go to **Settings → Devices & services → Helpers → Create helper → Timer**.
+2. **Name:** match the area, e.g. `Motion Lights Basement Hallway` → `timer.motion_lights_basement_hallway`.
+3. **Duration:** anything. The blueprint always starts the timer with **Time to Remain On**.
+4. **Restore:** turn it **on**, so a running countdown survives a restart.
+5. Select it as the **Off Timer** when you create or edit the instance.
+
+Never share a timer between instances. If two instances share one, each will turn off the other's lights.
+
+#### How the timer behaves
+
+| Event | Action |
+|---|---|
+| Any sensor detects motion | Lights on; timer cancelled (the countdown holds while motion is active) |
+| All sensors clear | Timer starts with **Time to Remain On** |
+| Timer finishes | Lights off, if all sensors are still clear |
+| Home Assistant starts | If the timer is idle, all sensors are clear and lights are on, lights off (covers a timer that expired while HA was down) |
+
+Cancelling the timer (`timer.cancel`) never turns the lights off. Only the `timer.finished` event does. Other automations can use the timer too:
+
+- **Add or remove time:** `timer.change` with a positive or negative `duration`. It can't go past the duration the timer was started with. To extend further, call `timer.start` with a new total.
+- **Hold the lights on:** `timer.pause`, then `timer.start` to resume.
+- **Check the time left:** use `finishes_at`. The `remaining` attribute doesn't count down while the timer runs.
+  ```yaml
+  - condition: template
+    value_template: >-
+      {{ (as_datetime(state_attr('timer.motion_lights_basement_hallway', 'finishes_at')) - now()).total_seconds() > 600 }}
+  ```
+
+#### Upgrading from the earlier version
+
+**Off Timer** is a new required input. After re-importing, existing instances fail to load until you create a timer for each one, open the instance, select its timer and save.
 
 To update, re-import the blueprint from the same URL.
 
@@ -35,7 +72,7 @@ To update, re-import the blueprint from the same URL.
 
 Combines Morning / Afternoon / Evening / Night binary sensors into one `sensor.time_of_day`. The first sensor that's on wins, in that order. If none are on, it shows the fallback state (`Day`).
 
-Template blueprints are set up in YAML, not the UI:
+Template blueprints are set up in YAML, not the UI. They also don't appear in **Settings → Automations & Scenes → Blueprints** (that list only shows automation and script blueprints), so a missing entry there is normal. To update, re-import from the badge and overwrite the existing file, then reload **Developer Tools → YAML → Template entities**.
 
 ```yaml
 template:

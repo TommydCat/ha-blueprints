@@ -11,7 +11,7 @@ blueprint:
     (lights are turned on without brightness/color data so Adaptive Lighting
     can apply its values).
   domain: automation
-  source_url: https://github.com/OWNER/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml
+  source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml
   homeassistant:
     min_version: "2024.10.0"
   input:

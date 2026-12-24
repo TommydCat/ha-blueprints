@@ -41,12 +41,31 @@ Never share a timer between instances. If two instances share one, each will tur
 
 | Event | Action |
 |---|---|
-| Any sensor detects motion | Lights on; timer cancelled (the countdown holds while motion is active) |
-| All sensors clear | Timer starts with **Time to Remain On** |
-| Timer finishes | Lights off, if all sensors are still clear |
+| Any sensor detects motion | Lights on, **only if** the timer is idle and no lights in the area are on. Otherwise nothing happens |
+| All sensors clear | Timer set to **Time to Remain On**, **only if** it has less time left than that (idle counts as zero). A paused timer is left alone |
+| Timer finishes | Lights off, if all sensors are clear |
 | Home Assistant starts | If the timer is idle, all sensors are clear and lights are on, lights off (covers a timer that expired while HA was down) |
 
-Cancelling the timer (`timer.cancel`) never turns the lights off. Only the `timer.finished` event does. Other automations can use the timer too:
+Cancelling the timer (`timer.cancel`) never turns the lights off. Only the `timer.finished` event does.
+
+#### Manual control through the timer
+
+A running timer means "these lights are claimed", so motion won't turn them on, and clearing sensors won't shorten the time. Other automations use this to keep motion out of the way:
+
+- **Lights switched on by hand:** start the timer with a duration longer than **Time to Remain On**, e.g. 2 hours. Motion is ignored, and the lights turn off when the timer finishes.
+- **Lights switched off by hand:** start the timer with a hold time, e.g. 10 minutes. Motion won't turn the lights back on until it finishes. When it does, the blueprint sends a harmless turn-off to lights that are already off.
+
+```yaml
+- action: timer.start
+  target:
+    entity_id: timer.upstairs_hallway_motion_activated_area_lights_upstairs_hallway
+  data:
+    duration: "02:00:00"
+```
+
+Lights that are on while the timer is idle (switched on without starting the timer) are left alone on motion. When the sensors clear, the timer still starts and turns them off after **Time to Remain On**.
+
+Other ways to use the timer:
 
 - **Add or remove time:** `timer.change` with a positive or negative `duration`. It can't go past the duration the timer was started with. To extend further, call `timer.start` with a new total.
 - **Hold the lights on:** `timer.pause`, then `timer.start` to resume.

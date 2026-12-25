@@ -7,6 +7,40 @@ These are imported by URL, not through the Marketplace or HACS. Neither one inst
 
 When you save an automation from a blueprint, the name field starts with the blueprint's name. Add the area, e.g. **Motion Lights – Living Room**, and set the **Area** field in the same dialog. Name it right at the first save: the automation's entity ID comes from that first name, and later renames don't change it.
 
+#### Setting up a room
+
+Each room uses up to four automations, all sharing the room's timer helper:
+
+| Automation | Needed when | Per room |
+|---|---|---|
+| **Motion Lights** | The room has motion sensors | One |
+| **Switch Scenes** | The room has Zooz or Inovelli switches | One (one per set of bulbs, if switches control different bulbs) |
+| **Inovelli LED Sync** | The room has Inovelli dimmers | One per set of bulbs |
+| **Switch LED Status** | You want LED feedback for debugging | One |
+
+They're separate on purpose. LED Sync restarts on every brightness change so it sends one update per hold-to-dim; LED Status queues so no event is dropped. Merged, one would lose updates or flood Z-Wave, and Adaptive Lighting's frequent adjustments would push the status runs out of the trace history.
+
+**Order:**
+1. Create the timer helper (Restore on).
+2. Apply the **Recommended device settings** (bulbs on first) and move each switch's own entity out of the room's area.
+3. Create **Motion Lights**, then **Switch Scenes**, then turn off the room's old automations.
+4. Add **Inovelli LED Sync**, after the 20% test in its section.
+5. Add **Switch LED Status** last.
+
+**Test checklist:**
+
+| Test | Expected |
+|---|---|
+| Walk in, then leave | Lights on; off about 2 minutes after the sensors clear. LED Status: blue, then orange |
+| Press up | Up Scene; timer shows about 2 hours; walking past changes nothing. LED Status: green |
+| Press down | Lights off; timer shows about 10 minutes; walking past keeps them off. LED Status: red |
+| Hold up / hold down | Ramp stops within one step of letting go; never turns off at the bottom |
+| Inovelli auxiliary press | Event shows `property_key: '003'`; hallway scene runs and the hallway timer starts |
+| Dimmer level after a change | LED bar matches the bulbs within about 2 seconds |
+| LED Status flash during a brightness change | Watch whether the level update cuts the flash short. If it does, report it: LED Sync can be made to wait for the flash |
+
+If something's off, the automation's **Traces** and the logbook entries from **Switch LED Status** are the first places to look.
+
 ### Motion Lights
 `blueprints/automation/motion-area-lights.yaml`
 
@@ -352,3 +386,4 @@ A blueprint can't create the period sensors, so set them up as **Times of the Da
 - These times are fixed. The UI helper can't use sunrise or sunset.
 - With all 24 hours covered, the fallback state (`Day`) only appears if a sensor is unavailable.
 - If you name the helpers exactly as above, their entity IDs match the blueprint defaults (`binary_sensor.morning` and so on).
+- **Moving from YAML `tod` sensors:** remove the old sensors from `configuration.yaml`, restart, and delete any leftover unavailable entities (**Settings → Devices & services → Entities**) **before** creating the helpers. Otherwise the helpers get `_2` entity IDs and Time of Day watches the leftovers, showing `Day`.

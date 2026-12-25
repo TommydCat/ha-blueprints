@@ -109,13 +109,13 @@ To update, re-import the blueprint from the same URL.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FTommydCat%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fzwave-smart-bulb-switch.yaml)
 
-Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs, and starts the area's **Motion-Activated Area Lights** timer so motion leaves manually set lights alone. One instance can cover several switches of the same type (e.g. a 3-way). Use a separate instance for each switch type, and point them all at the same area timer.
+Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs, and starts the area's **Motion-Activated Area Lights** timer so motion leaves manually set lights alone. One instance can cover every switch that controls the same bulbs. With **Switch Type** on **Auto-detect** (the default), they can be a mix of models: each press is mapped using the switch's manufacturer and model. Expected models: Inovelli VZW31-SN, Zooz ZEN72, Zooz ZEN32 (button mappings confirmed from existing automations; auto-detect not yet tested). Use separate instances only when switches control different bulbs, or when you want different scenes per switch.
 
 | Input | Description | Default |
 |---|---|---|
-| Switches | One or more Z-Wave switches of the same type | — |
-| Switch Type | Zooz paddle/dimmer, Inovelli, or Zooz scene controller (ZEN32) | Zooz |
-| Scene Controller Button | ZEN32 only: which button (5 = large button) | 5 |
+| Switches | One or more Z-Wave switches controlling the same bulbs | — |
+| Switch Type | Auto-detect, Zooz paddle/dimmer, Inovelli, or Zooz scene controller (ZEN32) | Auto-detect |
+| ZEN32 Main Button | ZEN32 only: which button is the main one (5 = large button). The others are auxiliary buttons | 5 |
 | Switch Load Entities | The switches' own light/switch entities that power the bulbs; kept on at all times | — |
 | Bulbs | The smart bulbs or bulb group to control (not the switches' own entities) | — |
 | Up Scene | Optional scene for a single up press | — |
@@ -124,15 +124,19 @@ Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs,
 | Manual-On Hold | Timer length after turning on or adjusting at a switch (0 cancels the timer) | 2 h |
 | Manual-Off Hold | Timer length after turning off at a switch (0 cancels the timer). Only this area's timer is set, so other areas' motion (e.g. the hallway) keeps working. For bedrooms, use a bedtime-length hold like 8 h | 10 min |
 | Multi-Tap Scenes | Optional scenes for up ×2–×5 and down ×2–×5 | — |
-| Config Button | Inovelli only: scenes for ×1–×5, an optional timer for the area they control, and custom actions | — |
+| Show Auxiliary Buttons | Two toggles that show the **Inovelli Auxiliary Button** and **ZEN32 Auxiliary Buttons 1–4** sections. Hidden sections are ignored | Off |
+| Inovelli Auxiliary Button | The small button Inovelli calls the config button: scenes for ×1–×5, an optional timer for the area they control, and custom actions | — |
+| ZEN32 Auxiliary Buttons 1–4 | Per button: scenes for ×1–×5 and custom actions. Scenes start this instance's Area Timer | — |
 | Hold-to-Dim | Step size and interval while a paddle is held | 20%, 750 ms |
+
+Requires Home Assistant **2026.11** or later, for the **Show Auxiliary Buttons** toggles. Rooms with only paddle switches can leave both toggles off, and the extra button sections stay hidden.
 
 #### Before you set it up
 
 1. **Remove the switch's own entity from the area.** Motion-Activated Area Lights turns off every light in its area. If the switch's entity is in that area, the turn-off cuts power to the bulbs. Go to **Settings → Devices & services → Entities**, open the switch's light (or switch) entity, open its settings, turn off **Use device area** and assign it to a different area, e.g. a "Switch Loads" area with no motion instance. Leaving it empty isn't enough: an entity with no area of its own takes its device's area. The switch device itself can stay in the room.
 2. **Smart-bulb mode on.** Pressing the paddle shouldn't change the load. If the load entity flips off on every press, smart-bulb mode or local protection isn't set. The blueprint turns it back on after 2 seconds, but the bulbs will still lose power briefly.
 3. **Scene control on (Zooz).** Some Zooz models only send paddle presses once scene control is enabled in the device's configuration.
-4. **Check the paddle mapping.** In **Developer Tools → Events**, listen for `zwave_js_value_notification` and press each paddle. `property_key` is the scene number and `value_raw` is the press type (0 = press, 1 = release, 2 = hold, 3–6 = 2×–5×). Zooz paddles and dimmers use `001` = up and `002` = down, and send a release after a hold (confirmed). Inovelli uses `001` = down and `002` = up, and also sends a release after a hold (confirmed). The config button is expected to be `003` (not yet confirmed).
+4. **Check the paddle mapping.** In **Developer Tools → Events**, listen for `zwave_js_value_notification` and press each paddle. `property_key` is the scene number and `value_raw` is the press type (0 = press, 1 = release, 2 = hold, 3–6 = 2×–5×). Zooz paddles and dimmers use `001` = up and `002` = down, and send a release after a hold (confirmed). Inovelli uses `001` = down and `002` = up, and also sends a release after a hold (confirmed). The auxiliary (config) button is expected to be `003` (not yet confirmed).
 
 #### What each press does
 
@@ -143,13 +147,14 @@ Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs,
 | Hold up / hold down | Brighten / dim in steps until released (dimming stops near 5%) | Manual-On Hold |
 | Up ×2 | Up ×2 scene, or full brightness | Manual-On Hold |
 | Up ×3–×5, Down ×2–×5 | The matching scene, if set | Manual-On Hold, if a scene is set |
-| Config ×1–×5, hold (Inovelli) | The matching config scene, then any custom actions | **Config Area Timer** set to Manual-On Hold, if a scene ran and a timer is set. This switch's own Area Timer is untouched |
+| Inovelli auxiliary ×1–×5, hold | The matching auxiliary scene, then any custom actions | **Auxiliary Area Timer** set to Manual-On Hold, if a scene ran and a timer is set. This switch's own Area Timer is untouched |
+| ZEN32 auxiliary buttons 1–4: ×1–×5, hold | The matching button scene, then any custom actions | Manual-On Hold, if a scene ran |
 
-**Config button (Inovelli):** it's separate from the paddles, so it can control another area, like a hallway. Pick that area's scenes and set **Config Area Timer** to that area's motion timer. Motion there then leaves the scene alone. For anything else, use **Config Custom Actions**: they run on every config press, and `config_taps` tells you which one (1–5 for presses, 0 for a hold). Custom actions don't start any timer themselves. For example, hold to turn the hallway off and keep motion out for 10 minutes:
+**Inovelli auxiliary button** (Inovelli calls it the config button): turn on **Show Auxiliary Button (Inovelli)** to show its settings. It's separate from the paddles, so it can control another area, like a hallway. Pick that area's scenes and set **Auxiliary Area Timer** to that area's motion timer. Motion there then leaves the scene alone. For anything else, use **Auxiliary Custom Actions**: they run on every auxiliary press, and `button_taps` tells you which one (1–5 for presses, 0 for a hold). Custom actions don't start any timer themselves. For example, hold to turn the hallway off and keep motion out for 10 minutes:
 
 ```yaml
 - choose:
-    - conditions: "{{ config_taps == 0 }}"
+    - conditions: "{{ button_taps == 0 }}"
       sequence:
         - action: light.turn_off
           target:
@@ -161,7 +166,7 @@ Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs,
             duration: "00:10:00"
 ```
 
-**Zooz scene controller (ZEN32):** for the selected button:
+**Zooz scene controller (ZEN32):** for the main button (**ZEN32 Main Button**, default 5):
 
 | Press | Lights | Area timer |
 |---|---|---|
@@ -170,16 +175,33 @@ Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs,
 | Hold | Off | Manual-Off Hold |
 | ×2–×5 | The **Up ×2–×5** scenes | Manual-On Hold, if a scene is set |
 
+Turn on **Show Auxiliary Buttons 1–4 (ZEN32)** to give the small buttons their own scenes. Each has ×1–×5 scenes and custom actions (`button_taps` is 1–5 for presses, 0 for a hold). Their scenes start the same Area Timer as the main button, so the room's motion instance turns everything off together. A hold only runs custom actions, so you can use it to turn off just that button's group:
+
+```yaml
+- if: "{{ button_taps == 0 }}"
+  then:
+    - action: light.turn_off
+      target:
+        entity_id: light.kitchen_cans
+```
+
 #### Example: kitchen
 
-Two instances, both using `timer.kitchen_motion_activated_area_lights_kitchen`:
+One instance using `timer.kitchen_motion_activated_area_lights_kitchen`:
 
-| Instance | Switches | Type | Scenes |
-|---|---|---|---|
-| Kitchen Dimmers | The three Zooz dimmers | Zooz paddle/dimmer | Up: `scene.kitchen_bright` |
-| Kitchen Scene Controllers | Both ZEN32s | Zooz scene controller, button 5 | Up: `scene.kitchen_bright`; ×2 `kitchen_natural_light`, ×3 `kitchen_energize_2`, ×4 `kitchen_relax`, ×5 `kitchen_nightlight` |
+| Setting | Value |
+|---|---|
+| Switches | The three ZEN72 dimmers and both ZEN32s |
+| Switch Type | Auto-detect (ZEN32 Main Button: 5) |
+| Show Auxiliary Buttons 1–4 (ZEN32) | On |
+| Bulbs | `light.kitchen` (the supergroup of all four groups) |
+| Up Scene | `scene.kitchen_bright` |
+| Up ×2–×5 | `kitchen_natural_light`, `kitchen_energize_2`, `kitchen_relax`, `kitchen_nightlight` |
+| ZEN32 Auxiliary Buttons 1–4 | The ceiling can, undercounter strip, island and dining table scenes |
 
-Disable the old **Kitchen Scenes** automation once these are running, or both will act on each press.
+In one instance, the dimmers' up ×2–×5 also get these scenes (the old automation only gave them to the ZEN32s). If you don't want that, use two instances instead: one with the dimmers and no multi-tap scenes, one with the ZEN32s, both on the same area timer.
+
+Disable the old **Kitchen Scenes** automation once this is running, or both will act on each press.
 
 #### Example: living room
 
@@ -188,11 +210,12 @@ One instance, using the living room's area timer:
 | Setting | Value |
 |---|---|
 | Switches | The Inovelli switch |
-| Switch Type | Inovelli |
+| Switch Type | Auto-detect (or Inovelli) |
 | Bulbs | `light.livingroom` |
 | Up Scene | `scene.livingroom_concentrate` |
 | Skip Up Scene When Bright | Off (an up press always applies the scene) |
 | Up ×2–×5 | `livingroom_natural_light`, `livingroom_energize`, `livingroom_relax`, `livingroom_nightlight` |
+| Show Auxiliary Button (Inovelli) | On, with the hallway scenes and **Auxiliary Area Timer** set to the hallway's motion timer |
 
 Disable the old **Livingroom Scenes** automation once this is running.
 

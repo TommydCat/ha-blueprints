@@ -8,8 +8,11 @@ blueprint:
 
     Reacts to physical presses only (Central Scene events), so lights turned
     on by motion are never mistaken for a manual press. Supports paddle
-    switches and dimmers (Zooz, Inovelli) and single buttons on Zooz scene
-    controllers (ZEN32): press to turn on or brighten, hold to turn off.
+    switches and dimmers (Zooz, Inovelli) and Zooz scene controllers (ZEN32):
+    the main button turns on or brightens on a press and turns off on a hold.
+    Auxiliary buttons (the Inovelli config button and ZEN32 buttons 1–4) can
+    run their own scenes; turn them on under Show Auxiliary Buttons to see
+    their settings.
 
 
     The switches' own load entities are kept on at all times so the bulbs stay
@@ -18,13 +21,14 @@ blueprint:
   domain: automation
   source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/zwave-smart-bulb-switch.yaml
   homeassistant:
-    min_version: "2024.10.0"
+    min_version: "2026.11.0"
   input:
     switch_device:
       name: Switches
       description: >-
-        One or more Z-Wave switches of the same brand/type that control the
-        same bulbs (e.g. a 3-way). Use a separate instance for each type.
+        One or more Z-Wave switches that control the same bulbs (e.g. a 3-way).
+        With Switch Type set to Auto-detect, they can be any mix of supported
+        Zooz and Inovelli models.
       selector:
         device:
           multiple: true
@@ -33,27 +37,46 @@ blueprint:
     brand:
       name: Switch Type
       description: >-
-        Sets which scene numbers are the paddles or button. Check with
-        Developer Tools → Events → zwave_js_value_notification if unsure.
-      default: zooz
+        Sets which scene numbers are the paddles or button. Auto-detect picks
+        the layout for each press from the switch's manufacturer and model
+        (Inovelli → Inovelli, Zooz ZEN32 → scene controller, other Zooz →
+        paddle/dimmer). Check with Developer Tools → Events →
+        zwave_js_value_notification if unsure.
+      default: auto
       selector:
         select:
           options:
+            - label: "Auto-detect from manufacturer and model"
+              value: auto
             - label: "Zooz paddle/dimmer (Scene 1 = up, Scene 2 = down)"
               value: zooz
-            - label: "Inovelli (Scene 1 = down, Scene 2 = up, Scene 3 = config)"
+            - label: "Inovelli (Scene 1 = down, Scene 2 = up, Scene 3 = auxiliary)"
               value: inovelli
             - label: "Zooz scene controller (ZEN32): press = on/brighten, hold = off"
               value: zooz_scene
     zen32_button:
-      name: Scene Controller Button
-      description: Scene controller only. Button number (5 is the large ZEN32 button).
+      name: ZEN32 Main Button
+      description: Scene controller only. The main button number (5 is the large ZEN32 button). The other four are auxiliary buttons.
       default: 5
       selector:
         number:
           min: 1
           max: 5
           mode: box
+    show_config_button:
+      name: "Show Auxiliary Button (Inovelli)"
+      description: Show the settings for the Inovelli auxiliary button (Inovelli calls it the config button).
+      default: false
+      selector:
+        boolean: {}
+    show_zen32_buttons:
+      name: "Show Auxiliary Buttons 1–4 (ZEN32)"
+      description: >-
+        Show the settings for the four small ZEN32 buttons. Their scenes start
+        this instance's Area Timer, the same as the main button.
+      default: false
+      selector:
+        boolean: {}
     switch_load:
       name: Switch Load Entities
       description: >-
@@ -130,7 +153,7 @@ blueprint:
       input:
         scene_up_2x:
           name: Up ×2 Scene
-          description: Optional. Without one, up ×2 sets the bulbs to full brightness. On a scene controller, "Up" means the button.
+          description: Optional. Without one, up ×2 sets the bulbs to full brightness. On a scene controller, "Up" means the main button.
           default: ""
           selector:
             entity:
@@ -186,14 +209,17 @@ blueprint:
               filter:
                 - domain: scene
     config_button:
-      name: Config Button (Inovelli)
+      name: Inovelli Auxiliary Button
       icon: mdi:gesture-tap-button
       collapsed: true
+      visible:
+        field: show_config_button
+        value: true
       input:
         scene_config:
-          name: Config ×1 Scene
+          name: Auxiliary ×1 Scene
           description: >-
-            Optional. The config button never touches this switch's Bulbs or
+            Optional. The auxiliary button never touches this switch's Bulbs or
             Area Timer, so it can control a different area (e.g. a hallway).
           default: ""
           selector:
@@ -201,38 +227,38 @@ blueprint:
               filter:
                 - domain: scene
         scene_config_2x:
-          name: Config ×2 Scene
+          name: Auxiliary ×2 Scene
           default: ""
           selector:
             entity:
               filter:
                 - domain: scene
         scene_config_3x:
-          name: Config ×3 Scene
+          name: Auxiliary ×3 Scene
           default: ""
           selector:
             entity:
               filter:
                 - domain: scene
         scene_config_4x:
-          name: Config ×4 Scene
+          name: Auxiliary ×4 Scene
           default: ""
           selector:
             entity:
               filter:
                 - domain: scene
         scene_config_5x:
-          name: Config ×5 Scene
+          name: Auxiliary ×5 Scene
           default: ""
           selector:
             entity:
               filter:
                 - domain: scene
         config_timer:
-          name: Config Area Timer
+          name: Auxiliary Area Timer
           description: >-
-            Optional. The Off Timer of the area the config scenes control.
-            Started with Manual-On Hold whenever a config scene runs, so that
+            Optional. The Off Timer of the area the auxiliary scenes control.
+            Started with Manual-On Hold whenever an auxiliary scene runs, so that
             area's motion leaves the scene alone.
           default: ""
           selector:
@@ -240,11 +266,204 @@ blueprint:
               filter:
                 - domain: timer
         config_action:
-          name: Config Custom Actions
+          name: Auxiliary Custom Actions
           description: >-
-            Optional. Runs on every config press, after any config scene. The
-            variable config_taps is 1–5 for presses and 0 for a hold, so a
-            choose on it can do something different for each.
+            Optional. Runs on every auxiliary press, after any auxiliary scene. The
+            variable button_taps is 1–5 for presses and 0 for a hold.
+          default: []
+          selector:
+            action: {}
+    zen32_b1:
+      name: ZEN32 Auxiliary Button 1
+      icon: mdi:numeric-1-box-outline
+      collapsed: true
+      visible:
+        field: show_zen32_buttons
+        value: true
+      input:
+        scene_b1_1x:
+          name: Button 1 ×1 Scene
+          description: Optional. Scenes on buttons 1–4 start the Area Timer with Manual-On Hold.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b1_2x:
+          name: Button 1 ×2 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b1_3x:
+          name: Button 1 ×3 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b1_4x:
+          name: Button 1 ×4 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b1_5x:
+          name: Button 1 ×5 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        b1_action:
+          name: Button 1 Custom Actions
+          description: Optional. Runs on every button 1 press, after any scene. button_taps is 1–5 for presses and 0 for a hold.
+          default: []
+          selector:
+            action: {}
+    zen32_b2:
+      name: ZEN32 Auxiliary Button 2
+      icon: mdi:numeric-2-box-outline
+      collapsed: true
+      visible:
+        field: show_zen32_buttons
+        value: true
+      input:
+        scene_b2_1x:
+          name: Button 2 ×1 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b2_2x:
+          name: Button 2 ×2 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b2_3x:
+          name: Button 2 ×3 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b2_4x:
+          name: Button 2 ×4 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b2_5x:
+          name: Button 2 ×5 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        b2_action:
+          name: Button 2 Custom Actions
+          default: []
+          selector:
+            action: {}
+    zen32_b3:
+      name: ZEN32 Auxiliary Button 3
+      icon: mdi:numeric-3-box-outline
+      collapsed: true
+      visible:
+        field: show_zen32_buttons
+        value: true
+      input:
+        scene_b3_1x:
+          name: Button 3 ×1 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b3_2x:
+          name: Button 3 ×2 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b3_3x:
+          name: Button 3 ×3 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b3_4x:
+          name: Button 3 ×4 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b3_5x:
+          name: Button 3 ×5 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        b3_action:
+          name: Button 3 Custom Actions
+          default: []
+          selector:
+            action: {}
+    zen32_b4:
+      name: ZEN32 Auxiliary Button 4
+      icon: mdi:numeric-4-box-outline
+      collapsed: true
+      visible:
+        field: show_zen32_buttons
+        value: true
+      input:
+        scene_b4_1x:
+          name: Button 4 ×1 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b4_2x:
+          name: Button 4 ×2 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b4_3x:
+          name: Button 4 ×3 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b4_4x:
+          name: Button 4 ×4 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_b4_5x:
+          name: Button 4 ×5 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        b4_action:
+          name: Button 4 Custom Actions
           default: []
           selector:
             action: {}
@@ -281,6 +500,8 @@ max_exceeded: silent
 variables:
   brand: !input brand
   button: !input zen32_button
+  show_config: !input show_config_button
+  show_zen32: !input show_zen32_buttons
   devices_in: !input switch_device
   loads_in: !input switch_load
   target_lights: !input target_lights
@@ -297,21 +518,65 @@ variables:
   scene_down_3x: !input scene_down_3x
   scene_down_4x: !input scene_down_4x
   scene_down_5x: !input scene_down_5x
-  scene_config: !input scene_config
-  scene_config_2x: !input scene_config_2x
-  scene_config_3x: !input scene_config_3x
-  scene_config_4x: !input scene_config_4x
-  scene_config_5x: !input scene_config_5x
   config_timer: !input config_timer
+  # Scenes for the extra buttons, ×1 to ×5 in order.
+  extra_scenes:
+    config:
+      - !input scene_config
+      - !input scene_config_2x
+      - !input scene_config_3x
+      - !input scene_config_4x
+      - !input scene_config_5x
+    aux1:
+      - !input scene_b1_1x
+      - !input scene_b1_2x
+      - !input scene_b1_3x
+      - !input scene_b1_4x
+      - !input scene_b1_5x
+    aux2:
+      - !input scene_b2_1x
+      - !input scene_b2_2x
+      - !input scene_b2_3x
+      - !input scene_b2_4x
+      - !input scene_b2_5x
+    aux3:
+      - !input scene_b3_1x
+      - !input scene_b3_2x
+      - !input scene_b3_3x
+      - !input scene_b3_4x
+      - !input scene_b3_5x
+    aux4:
+      - !input scene_b4_1x
+      - !input scene_b4_2x
+      - !input scene_b4_3x
+      - !input scene_b4_4x
+      - !input scene_b4_5x
   dim_step: !input dim_step
   dim_interval: !input dim_interval
   # Accept a single value as well as a list.
   devices: "{{ [devices_in] if devices_in is string else devices_in }}"
   loads: "{{ [loads_in] if loads_in is string else loads_in }}"
-  is_scene_ctrl: "{{ brand == 'zooz_scene' }}"
-  up_key: "{{ button | int(5) if brand == 'zooz_scene' else (2 if brand == 'inovelli' else 1) }}"
-  down_key: "{{ -1 if brand == 'zooz_scene' else (1 if brand == 'inovelli' else 2) }}"
-  config_key: "{{ 3 if brand == 'inovelli' else -1 }}"
+  # Layout for this press: the chosen type, or detected from the device.
+  kind: >-
+    {% if brand != 'auto' %}{{ brand }}
+    {% elif trigger.id != 'press' %}none
+    {% else %}
+      {% set dev = trigger.event.data.device_id %}
+      {% set mf = (device_attr(dev, 'manufacturer') or '') | lower %}
+      {% set md = (device_attr(dev, 'model') or '') | upper %}
+      {% if 'inovelli' in mf %}inovelli
+      {% elif md.startswith('ZEN32') %}zooz_scene
+      {% elif 'zooz' in mf %}zooz
+      {% else %}none{% endif %}
+    {% endif %}
+  is_scene_ctrl: "{{ kind == 'zooz_scene' }}"
+  up_key: "{{ -3 if kind == 'none' else (button | int(5) if kind == 'zooz_scene' else (2 if kind == 'inovelli' else 1)) }}"
+  down_key: "{{ -3 if kind in ['none', 'zooz_scene'] else (1 if kind == 'inovelli' else 2) }}"
+  config_key: "{{ 3 if kind == 'inovelli' and show_config else -3 }}"
+  # ZEN32 buttons 1-4, minus whichever one is the main button.
+  aux_keys: >-
+    {{ [1, 2, 3, 4] | reject('eq', up_key | int) | list
+       if kind == 'zooz_scene' and show_zen32 else [] }}
   # Central Scene: property_key = scene number; value_raw 0 = pressed,
   # 1 = released, 2 = held, 3-6 = pressed 2x-5x.
   key: "{{ trigger.event.data.property_key | int(-2) if trigger.id == 'press' else -2 }}"
@@ -320,10 +585,12 @@ variables:
     {{ target_lights | select('is_state', 'on') | map('state_attr', 'brightness')
        | map('int', 0) | select('gt', 120) | list | count > 0 }}
   lights_on: "{{ target_lights | select('is_state', 'on') | list | count > 0 }}"
+  # Extra-button presses are x_<button>_<taps> or x_<button>_hold.
   act: >-
     {% set up = key == up_key %}
     {% set down = key == down_key %}
     {% set taps = {3: 2, 4: 3, 5: 4, 6: 5} %}
+    {% set btn = 'config' if key == config_key else ('aux' ~ key if key in aux_keys else '') %}
     {% if trigger.id != 'press' %}none
     {% elif raw == 1 %}stop
     {% elif up and raw == 0 and is_scene_ctrl %}{{ 'step_up' if lights_on else 'on' }}
@@ -334,27 +601,31 @@ variables:
     {% elif down and raw == 2 %}dim
     {% elif up and raw in taps %}up_{{ taps[raw] }}
     {% elif down and raw in taps %}down_{{ taps[raw] }}
-    {% elif key == config_key and raw == 0 %}config
-    {% elif key == config_key and raw == 2 %}config_hold
-    {% elif key == config_key and raw in taps %}config_{{ taps[raw] }}
+    {% elif btn != '' and raw == 0 %}x_{{ btn }}_1
+    {% elif btn != '' and raw == 2 %}x_{{ btn }}_hold
+    {% elif btn != '' and raw in taps %}x_{{ btn }}_{{ taps[raw] }}
     {% else %}none{% endif %}
-  # 1-5 for config presses, 0 for a config hold, -1 otherwise.
-  config_taps: >-
-    {% if act == 'config_hold' %}0
-    {% elif act == 'config' %}1
-    {% elif act.startswith('config_') %}{{ act[7:] | int(-1) }}
-    {% else %}-1{% endif %}
+  # Which extra button (config, aux1-aux4, or none) and its taps
+  # (1-5 for presses, 0 for a hold, -1 for any other press).
+  extra_button: "{{ act.split('_')[1] if act.startswith('x_') else 'none' }}"
+  button_taps: >-
+    {% if not act.startswith('x_') %}-1
+    {% elif act.endswith('_hold') %}0
+    {% else %}{{ act.split('_')[2] | int(-1) }}{% endif %}
   scene_to_run: >-
-    {% set m = {'up_2': scene_up_2x, 'up_3': scene_up_3x, 'up_4': scene_up_4x,
-       'up_5': scene_up_5x, 'down_2': scene_down_2x, 'down_3': scene_down_3x,
-       'down_4': scene_down_4x, 'down_5': scene_down_5x, 'config': scene_config,
-       'config_2': scene_config_2x, 'config_3': scene_config_3x,
-       'config_4': scene_config_4x, 'config_5': scene_config_5x} %}
-    {{ m.get(act, '') }}
+    {% if act.startswith('x_') %}
+      {{ extra_scenes[extra_button][button_taps | int - 1] if button_taps | int(0) >= 1 else '' }}
+    {% else %}
+      {% set m = {'up_2': scene_up_2x, 'up_3': scene_up_3x, 'up_4': scene_up_4x,
+         'up_5': scene_up_5x, 'down_2': scene_down_2x, 'down_3': scene_down_3x,
+         'down_4': scene_down_4x, 'down_5': scene_down_5x} %}
+      {{ m.get(act, '') }}
+    {% endif %}
   # What the press means for the area timer: on hold, off hold, or nothing.
-  # Config presses never touch this switch's timer (see Config Area Timer).
+  # Inovelli auxiliary presses never touch this switch's timer (see Auxiliary Area Timer).
+  # ZEN32 buttons 1-4 use it, like the main button.
   hold_kind: >-
-    {% if act.startswith('config') %}skip
+    {% if extra_button == 'config' %}skip
     {% elif act == 'off' %}manual_off
     {% elif act in ['on', 'step_up', 'brighten', 'dim', 'up_2'] or scene_to_run != '' %}manual_on
     {% else %}skip{% endif %}
@@ -394,7 +665,7 @@ conditions:
     value_template: >-
       {{ trigger.id != 'press'
          or (trigger.event.data.device_id in devices
-             and key in [up_key, down_key, config_key]) }}
+             and key in [up_key, down_key, config_key] + aux_keys) }}
 
 actions:
   # 1. Keep the bulbs powered.
@@ -434,11 +705,11 @@ actions:
             target:
               entity_id: !input off_timer
 
-  # 2b. Config scene: claim the other area through its own timer.
+  # 2b. Inovelli auxiliary scene: claim the other area through its own timer.
   - if:
       - condition: template
         value_template: >-
-          {{ act.startswith('config') and scene_to_run != '' and config_timer != '' }}
+          {{ extra_button == 'config' and scene_to_run != '' and config_timer != '' }}
     then:
       - if:
           - condition: template
@@ -544,7 +815,15 @@ actions:
             data:
               brightness_pct: 100
 
-  # 4. Config button custom actions (config_taps: 1-5 press, 0 hold).
+  # 4. Extra-button custom actions (button_taps: 1-5 press, 0 hold).
   - choose:
-      - conditions: "{{ config_taps | int(-1) >= 0 }}"
+      - conditions: "{{ extra_button == 'config' and button_taps | int(-1) >= 0 }}"
         sequence: !input config_action
+      - conditions: "{{ extra_button == 'aux1' and button_taps | int(-1) >= 0 }}"
+        sequence: !input b1_action
+      - conditions: "{{ extra_button == 'aux2' and button_taps | int(-1) >= 0 }}"
+        sequence: !input b2_action
+      - conditions: "{{ extra_button == 'aux3' and button_taps | int(-1) >= 0 }}"
+        sequence: !input b3_action
+      - conditions: "{{ extra_button == 'aux4' and button_taps | int(-1) >= 0 }}"
+        sequence: !input b4_action

@@ -1,5 +1,5 @@
 blueprint:
-  name: Inovelli LED Brightness Sync
+  name: Inovelli LED Sync
   description: >-
     Keeps the LED bar on Inovelli dimmers in smart-bulb mode matching the
     brightness of the bulbs they control. In smart-bulb mode the LED bar shows
@@ -7,7 +7,7 @@ blueprint:
 
 
     The dimmer's entity is never turned off, so the bulbs stay powered. Works
-    alongside Z-Wave Smart-Bulb Switch and Motion-Activated Area Lights: it
+    alongside Switch Scenes and Motion Lights: it
     only reacts to bulb changes and never touches timers or bulbs.
 
 

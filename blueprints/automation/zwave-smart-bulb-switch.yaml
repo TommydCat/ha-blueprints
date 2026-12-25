@@ -1,8 +1,8 @@
 blueprint:
-  name: Z-Wave Smart-Bulb Switch
+  name: Switch Scenes
   description: >-
     Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart
-    bulbs, and starts the area's Motion-Activated Area Lights timer so motion
+    bulbs, and starts the area's Motion Lights timer so motion
     leaves manually set lights alone.
 
 
@@ -17,8 +17,8 @@ blueprint:
 
     Configure the switches first (smart-bulb mode, and paddle/Z-Wave control
     of the load disabled; see Recommended device settings in the README).
-    **Remove the switches' own entities from the area used by
-    Motion-Activated Area Lights.**
+    **Remove the switches' own entities from the area used by Motion
+    Lights.**
   domain: automation
   source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/zwave-smart-bulb-switch.yaml
   homeassistant:
@@ -109,7 +109,7 @@ blueprint:
         boolean: {}
     off_timer:
       name: Area Timer
-      description: The Off Timer used by this area's Motion-Activated Area Lights instance.
+      description: The Off Timer used by this area's Motion Lights instance.
       selector:
         entity:
           filter:

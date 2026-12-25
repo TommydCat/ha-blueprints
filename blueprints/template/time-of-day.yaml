@@ -11,7 +11,7 @@ blueprint:
 
 
     Intended as a shared dependency for other blueprints, such as
-    Motion-Activated Area Lights.
+    Motion Lights.
   domain: template
   author: TommydCat
   homeassistant:

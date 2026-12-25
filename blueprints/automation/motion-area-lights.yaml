@@ -1,5 +1,5 @@
 blueprint:
-  name: Motion-Activated Area Lights
+  name: Motion Lights
   description: >-
     Turns on all lights in a selected area when any of the selected motion
     sensors detects motion, unless the lights are already on or the timer is

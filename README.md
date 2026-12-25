@@ -5,7 +5,9 @@ These are imported by URL, not through the Marketplace or HACS. Neither one inst
 
 ## Automation Blueprints
 
-### Motion-Activated Area Lights
+When you save an automation from a blueprint, the name field starts with the blueprint's name. Add the area, e.g. **Motion Lights – Living Room**, and set the **Area** field in the same dialog. Name it right at the first save: the automation's entity ID comes from that first name, and later renames don't change it.
+
+### Motion Lights
 `blueprints/automation/motion-area-lights.yaml`
 
 [![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FTommydCat%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion-area-lights.yaml)
@@ -104,12 +106,12 @@ Other ways to use the timer:
 
 To update, re-import the blueprint from the same URL.
 
-### Z-Wave Smart-Bulb Switch
+### Switch Scenes
 `blueprints/automation/zwave-smart-bulb-switch.yaml`
 
 [![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FTommydCat%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fzwave-smart-bulb-switch.yaml)
 
-Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs, and starts the area's **Motion-Activated Area Lights** timer so motion leaves manually set lights alone. One instance can cover every switch that controls the same bulbs. With **Switch Type** on **Auto-detect** (the default), they can be a mix of models: each press is mapped using the switch's manufacturer and model. Expected models: Inovelli VZW31-SN, Zooz ZEN72, Zooz ZEN32 (button mappings confirmed from existing automations; auto-detect not yet tested). Use separate instances only when switches control different bulbs, or when you want different scenes per switch.
+Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs, and starts the area's **Motion Lights** timer so motion leaves manually set lights alone. One instance can cover every switch that controls the same bulbs. With **Switch Type** on **Auto-detect** (the default), they can be a mix of models: each press is mapped using the switch's manufacturer and model. Expected models: Inovelli VZW31-SN, Zooz ZEN72, Zooz ZEN32 (button mappings confirmed from existing automations; auto-detect not yet tested). Use separate instances only when switches control different bulbs, or when you want different scenes per switch.
 
 | Input | Description | Default |
 |---|---|---|
@@ -132,7 +134,7 @@ Requires Home Assistant **2026.11** or later, for the **Show Auxiliary Buttons**
 
 #### Before you set it up
 
-1. **Remove the switch's own entity from the area.** Motion-Activated Area Lights turns off every light in its area. If the switch's entity is in that area, the turn-off cuts power to the bulbs. Go to **Settings → Devices & services → Entities**, open the switch's light (or switch) entity, open its settings, turn off **Use device area** and assign it to a different area, e.g. a "Switch Loads" area with no motion instance. Leaving it empty isn't enough: an entity with no area of its own takes its device's area. The switch device itself can stay in the room.
+1. **Remove the switch's own entity from the area.** Motion Lights turns off every light in its area. If the switch's entity is in that area, the turn-off cuts power to the bulbs. Go to **Settings → Devices & services → Entities**, open the switch's light (or switch) entity, open its settings, turn off **Use device area** and assign it to a different area, e.g. a "Switch Loads" area with no motion instance. Leaving it empty isn't enough: an entity with no area of its own takes its device's area. The switch device itself can stay in the room.
 2. **Apply the recommended device settings** below. The blueprint doesn't keep the loads powered; the switches' own settings do.
 3. **Check the paddle mapping.** In **Developer Tools → Events**, listen for `zwave_js_value_notification` and press each paddle. `property_key` is the scene number and `value_raw` is the press type (0 = press, 1 = release, 2 = hold, 3–6 = 2×–5×). Zooz paddles and dimmers use `001` = up and `002` = down, and send a release after a hold (confirmed). Inovelli uses `001` = down and `002` = up, and also sends a release after a hold (confirmed). The auxiliary (config) button is expected to be `003` (not yet confirmed).
 
@@ -146,7 +148,7 @@ Set these on each switch's device page (**Configure**) before deploying. They're
 |---|---|---|
 | Smart Bulb Mode | Enabled | Output stays at full power. The dimmer's level only drives the LED bar |
 | Local Protection | Enabled | The paddle doesn't change the load; presses still send scene events |
-| Remote Protection | **Disabled** | **Inovelli LED Brightness Sync** sets the dimmer's level over Z-Wave. Smart Bulb Mode keeps the bulbs at full power regardless. Enable it only if you don't use LED sync on this switch |
+| Remote Protection | **Disabled** | **Inovelli LED Sync** sets the dimmer's level over Z-Wave. Smart Bulb Mode keeps the bulbs at full power regardless. Enable it only if you don't use LED sync on this switch |
 | Power and energy reports (active power, periodic power & energy, energy) | 0 / disabled | Nothing uses them; less Z-Wave traffic |
 | Button Press Delay | Default, not 0 | 0 disables multi-tap (×2–×5) |
 
@@ -248,12 +250,12 @@ Disable the old **Livingroom Scenes** automation once this is running.
 
 The blueprint reacts only to physical paddle presses (Z-Wave Central Scene events), so lights turned on by motion never count as a manual press. Dimming or scenes may make Adaptive Lighting treat the bulbs as manually controlled until they're turned off.
 
-### Inovelli LED Brightness Sync
+### Inovelli LED Sync
 `blueprints/automation/inovelli-led-sync.yaml`
 
 [![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FTommydCat%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Finovelli-led-sync.yaml)
 
-In smart-bulb mode, an Inovelli dimmer's LED bar shows the dimmer's own level, not the bulbs'. This blueprint sets the dimmer's level to match the bulbs, so the bar shows their real brightness. Use one instance per set of bulbs. It's separate from **Z-Wave Smart-Bulb Switch** so bulb changes can't interrupt hold-to-dim.
+In smart-bulb mode, an Inovelli dimmer's LED bar shows the dimmer's own level, not the bulbs'. This blueprint sets the dimmer's level to match the bulbs, so the bar shows their real brightness. Use one instance per set of bulbs. It's separate from **Switch Scenes** so bulb changes can't interrupt hold-to-dim.
 
 | Input | Description | Default |
 |---|---|---|

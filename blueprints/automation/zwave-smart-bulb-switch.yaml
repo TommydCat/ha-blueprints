@@ -15,9 +15,10 @@ blueprint:
     their settings.
 
 
-    The switches' own load entities are kept on at all times so the bulbs stay
-    powered. **Remove those entities from the area used by Motion-Activated
-    Area Lights**, or area-wide turn-offs will cut power to the bulbs.
+    Configure the switches first (smart-bulb mode, and paddle/Z-Wave control
+    of the load disabled; see Recommended device settings in the README).
+    **Remove the switches' own entities from the area used by
+    Motion-Activated Area Lights.**
   domain: automation
   source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/zwave-smart-bulb-switch.yaml
   homeassistant:
@@ -77,20 +78,6 @@ blueprint:
       default: false
       selector:
         boolean: {}
-    switch_load:
-      name: Switch Load Entities
-      description: >-
-        The switches' own light or switch entities, which power the bulbs.
-        Each is turned back on if it is ever off for 2 seconds, and this
-        blueprint never turns them off.
-      selector:
-        entity:
-          multiple: true
-          filter:
-            - integration: zwave_js
-              domain:
-                - light
-                - switch
     target_lights:
       name: Bulbs
       description: The smart bulbs (or bulb group) these switches control. Do not include the switches' own entities.
@@ -522,7 +509,6 @@ variables:
   show_config: !input show_config_button
   show_zen32: !input show_zen32_buttons
   devices_in: !input switch_device
-  loads_in: !input switch_load
   target_lights: !input target_lights
   up_scene: !input up_scene
   up_scene_skip_bright: !input up_scene_skip_bright
@@ -580,7 +566,6 @@ variables:
   floor_pct: "{{ [dim_min | int(5), 1] | max }}"
   # Accept a single value as well as a list.
   devices: "{{ [devices_in] if devices_in is string else devices_in }}"
-  loads: "{{ [loads_in] if loads_in is string else loads_in }}"
   # Layout for this press: the chosen type, or detected from the device.
   kind: >-
     {% if brand != 'auto' %}{{ brand }}
@@ -681,15 +666,6 @@ triggers:
     event_data:
       command_class: 91
     id: press
-  - trigger: state
-    entity_id: !input switch_load
-    to: "off"
-    for:
-      seconds: 2
-    id: load_off
-  - trigger: homeassistant
-    event: start
-    id: ha_start
 
 conditions:
   - condition: template
@@ -699,22 +675,6 @@ conditions:
              and key in [up_key, down_key, config_key] + aux_keys) }}
 
 actions:
-  # 1. Keep the bulbs powered.
-  - if:
-      - condition: template
-        value_template: "{{ trigger.id in ['load_off', 'ha_start'] }}"
-    then:
-      - variables:
-          off_loads: "{{ loads | select('is_state', 'off') | list }}"
-      - if:
-          - condition: template
-            value_template: "{{ off_loads | count > 0 }}"
-        then:
-          - action: homeassistant.turn_on
-            target:
-              entity_id: "{{ off_loads }}"
-      - stop: Switch loads checked
-
   # 2. Set the area timer first, so motion can't act in between.
   - if:
       - condition: template

@@ -24,9 +24,10 @@ blueprint:
     switch_loads:
       name: Inovelli Dimmer Entities
       description: >-
-        The Inovelli dimmers' own light entities (the same entities as Switch
-        Load Entities in Z-Wave Smart-Bulb Switch). On/off-only switches are
-        skipped, since they have no level to show.
+        The Inovelli dimmers' own light entities. Requires Smart Bulb Mode on
+        (the level only drives the LED bar; the bulbs stay at full power) and
+        Remote Protection off. On/off-only switches are skipped, since they
+        have no level to show.
       selector:
         entity:
           multiple: true

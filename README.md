@@ -116,7 +116,6 @@ Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs,
 | Switches | One or more Z-Wave switches controlling the same bulbs | — |
 | Switch Type | Auto-detect, Zooz paddle/dimmer, Inovelli, or Zooz scene controller (ZEN32) | Auto-detect |
 | ZEN32 Main Button | ZEN32 only: which button is the main one (5 = large button). The others are auxiliary buttons | 5 |
-| Switch Load Entities | The switches' own light/switch entities that power the bulbs; kept on at all times | — |
 | Bulbs | The smart bulbs or bulb group to control (not the switches' own entities) | — |
 | Up Scene | Optional scene for a single up press | — |
 | Skip Up Scene When Bright | Leave the lights alone on an up press if any are above ~47% | On |
@@ -134,9 +133,37 @@ Requires Home Assistant **2026.11** or later, for the **Show Auxiliary Buttons**
 #### Before you set it up
 
 1. **Remove the switch's own entity from the area.** Motion-Activated Area Lights turns off every light in its area. If the switch's entity is in that area, the turn-off cuts power to the bulbs. Go to **Settings → Devices & services → Entities**, open the switch's light (or switch) entity, open its settings, turn off **Use device area** and assign it to a different area, e.g. a "Switch Loads" area with no motion instance. Leaving it empty isn't enough: an entity with no area of its own takes its device's area. The switch device itself can stay in the room.
-2. **Smart-bulb mode on.** Pressing the paddle shouldn't change the load. If the load entity flips off on every press, smart-bulb mode or local protection isn't set. The blueprint turns it back on after 2 seconds, but the bulbs will still lose power briefly.
-3. **Scene control on (Zooz).** Some Zooz models only send paddle presses once scene control is enabled in the device's configuration.
-4. **Check the paddle mapping.** In **Developer Tools → Events**, listen for `zwave_js_value_notification` and press each paddle. `property_key` is the scene number and `value_raw` is the press type (0 = press, 1 = release, 2 = hold, 3–6 = 2×–5×). Zooz paddles and dimmers use `001` = up and `002` = down, and send a release after a hold (confirmed). Inovelli uses `001` = down and `002` = up, and also sends a release after a hold (confirmed). The auxiliary (config) button is expected to be `003` (not yet confirmed).
+2. **Apply the recommended device settings** below. The blueprint doesn't keep the loads powered; the switches' own settings do.
+3. **Check the paddle mapping.** In **Developer Tools → Events**, listen for `zwave_js_value_notification` and press each paddle. `property_key` is the scene number and `value_raw` is the press type (0 = press, 1 = release, 2 = hold, 3–6 = 2×–5×). Zooz paddles and dimmers use `001` = up and `002` = down, and send a release after a hold (confirmed). Inovelli uses `001` = down and `002` = up, and also sends a release after a hold (confirmed). The auxiliary (config) button is expected to be `003` (not yet confirmed).
+
+#### Recommended device settings
+
+Set these on each switch's device page (**Configure**) before deploying. They're listed by name because parameter numbers vary by firmware; match on the name and description shown. **Turn the bulbs on first**: once control of the load is disabled, it stays in its current state.
+
+**Inovelli VZW31-SN (dimmer)**
+
+| Setting | Value | Why |
+|---|---|---|
+| Smart Bulb Mode | Enabled | Output stays at full power. The dimmer's level only drives the LED bar |
+| Local Protection | Enabled | The paddle doesn't change the load; presses still send scene events |
+| Remote Protection | **Disabled** | **Inovelli LED Brightness Sync** sets the dimmer's level over Z-Wave. Smart Bulb Mode keeps the bulbs at full power regardless. Enable it only if you don't use LED sync on this switch |
+| Power and energy reports (active power, periodic power & energy, energy) | 0 / disabled | Nothing uses them; less Z-Wave traffic |
+| Button Press Delay | Default, not 0 | 0 disables multi-tap (×2–×5) |
+
+**Zooz ZEN72 (dimmer)**
+
+| Setting | Value | Why |
+|---|---|---|
+| Smart bulb mode / paddle control | The option that disables **both** paddle and Z-Wave control of the load | Load stays on; presses still send scene events |
+| Scene control | Enabled | Required for paddle press events |
+| State after power failure | On | The bulbs come back powered after an outage |
+
+**Zooz ZEN32 (scene controller)**
+
+| Setting | Value | Why |
+|---|---|---|
+| Relay control | The option that disables **both** physical and Z-Wave control | The main button doesn't toggle its relay; presses still send scene events |
+| Relay state after power failure | On | The bulbs come back powered after an outage |
 
 #### What each press does
 
@@ -230,7 +257,7 @@ In smart-bulb mode, an Inovelli dimmer's LED bar shows the dimmer's own level, n
 
 | Input | Description | Default |
 |---|---|---|
-| Inovelli Dimmer Entities | The dimmers' own light entities (same as Switch Load Entities) | — |
+| Inovelli Dimmer Entities | The dimmers' own light entities. Requires Smart Bulb Mode on and Remote Protection off (see Recommended device settings) | — |
 | Bulbs | Bulbs or bulb groups to mirror | — |
 | Brightness to Show | Brightest bulb, or average of bulbs that are on | Brightest |
 | LED Level When Bulbs Are Off | 0 leaves the bar as is; 1–10 shows a minimal bar | 1% |

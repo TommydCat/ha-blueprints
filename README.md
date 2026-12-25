@@ -127,7 +127,7 @@ Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart bulbs,
 | Show Auxiliary Buttons | Two toggles that show the **Inovelli Auxiliary Button** and **ZEN32 Auxiliary Buttons 1–4** sections. Hidden sections are ignored | Off |
 | Inovelli Auxiliary Button | The small button Inovelli calls the config button: scenes for ×1–×5, an optional timer for the area they control, and custom actions | — |
 | ZEN32 Auxiliary Buttons 1–4 | Per button: scenes for ×1–×5 and custom actions. Scenes start this instance's Area Timer | — |
-| Hold-to-Dim | Step size and interval while a paddle is held | 20%, 750 ms |
+| Hold to Dim and Brighten | Step size, step interval (each step fades over the whole interval) and minimum brightness while a paddle is held. Never turns the lights off | 20%, 1000 ms, 5% |
 
 Requires Home Assistant **2026.11** or later, for the **Show Auxiliary Buttons** toggles. Rooms with only paddle switches can leave both toggles off, and the extra button sections stay hidden.
 
@@ -144,7 +144,7 @@ Requires Home Assistant **2026.11** or later, for the **Show Auxiliary Buttons**
 |---|---|---|
 | Up | Up Scene (skipped if the lights are already above ~47%, unless **Skip Up Scene When Bright** is off), or plain on so Adaptive Lighting sets them | Manual-On Hold |
 | Down | Off | Manual-Off Hold |
-| Hold up / hold down | Brighten / dim in steps until released (dimming stops near 5%) | Manual-On Hold |
+| Hold up / hold down | Brighten up to 100% / dim down to **Minimum Brightness** in steps until released. Only lights that are on are changed (holding up with all off brings them up from the minimum). Never turns the lights off | Manual-On Hold |
 | Up ×2 | Up ×2 scene, or full brightness | Manual-On Hold |
 | Up ×3–×5, Down ×2–×5 | The matching scene, if set | Manual-On Hold, if a scene is set |
 | Inovelli auxiliary ×1–×5, hold | The matching auxiliary scene, then any custom actions | **Auxiliary Area Timer** set to Manual-On Hold, if a scene ran and a timer is set. This switch's own Area Timer is untouched |
@@ -171,7 +171,7 @@ Requires Home Assistant **2026.11** or later, for the **Show Auxiliary Buttons**
 | Press | Lights | Area timer |
 |---|---|---|
 | Press, lights off | Up Scene, or plain on | Manual-On Hold |
-| Press, lights on | Brighten one step (Hold-to-Dim step size) | Manual-On Hold |
+| Press, lights on | Brighten one step (Hold to Dim and Brighten step size), up to 100% | Manual-On Hold |
 | Hold | Off | Manual-Off Hold |
 | ×2–×5 | The **Up ×2–×5** scenes | Manual-On Hold, if a scene is set |
 

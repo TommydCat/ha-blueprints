@@ -468,12 +468,15 @@ blueprint:
           selector:
             action: {}
     dimming:
-      name: Hold-to-Dim
+      name: Hold to Dim and Brighten
       icon: mdi:brightness-6
       collapsed: true
       input:
         dim_step:
           name: Step Size
+          description: >-
+            Brightness change per step while a paddle is held. Also used for a
+            single ZEN32 main-button press while the lights are on.
           default: 20
           selector:
             number:
@@ -483,13 +486,29 @@ blueprint:
               unit_of_measurement: "%"
         dim_interval:
           name: Step Interval
-          default: 750
+          description: >-
+            Time between steps. Each step fades over the whole interval, so the
+            change looks smooth. Hue bridges handle about one group command per
+            second, so going much below 1000 ms can make the lights lag.
+          default: 1000
           selector:
             number:
               min: 250
               max: 2000
               step: 50
               unit_of_measurement: ms
+        dim_min:
+          name: Minimum Brightness
+          description: >-
+            Holding down stops exactly at this level. Holding to dim or
+            brighten never turns the lights off.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 50
+              unit_of_measurement: "%"
+              mode: slider
 
 # restart: a KeyReleased event starts a new run, which ends a hold-to-dim loop.
 # The device/button filter is in conditions, so presses on other switches
@@ -553,6 +572,12 @@ variables:
       - !input scene_b4_5x
   dim_step: !input dim_step
   dim_interval: !input dim_interval
+  dim_min: !input dim_min
+  step_pct: "{{ dim_step | int(20) }}"
+  step_ms: "{{ dim_interval | int(1000) }}"
+  step_s: "{{ (dim_interval | float(1000) / 1000) | round(2) }}"
+  # Never below 1%, so a step can never turn a light off.
+  floor_pct: "{{ [dim_min | int(5), 1] | max }}"
   # Accept a single value as well as a list.
   devices: "{{ [devices_in] if devices_in is string else devices_in }}"
   loads: "{{ [loads_in] if loads_in is string else loads_in }}"
@@ -585,6 +610,12 @@ variables:
     {{ target_lights | select('is_state', 'on') | map('state_attr', 'brightness')
        | map('int', 0) | select('gt', 120) | list | count > 0 }}
   lights_on: "{{ target_lights | select('is_state', 'on') | list | count > 0 }}"
+  on_lights: "{{ target_lights | select('is_state', 'on') | list }}"
+  # Brightest bulb that's on, in percent (0 when all are off). Read once when
+  # the press arrives; steps are worked out from it, not from reported state.
+  level_pct: >-
+    {{ ((target_lights | select('is_state', 'on') | map('state_attr', 'brightness')
+         | map('int', 0) | list + [0]) | max / 2.55) | round(0) | int }}
   # Extra-button presses are x_<button>_<taps> or x_<button>_hold.
   act: >-
     {% set up = key == up_key %}
@@ -744,15 +775,16 @@ actions:
             target:
               entity_id: !input target_lights
 
-      # Scene controller press while on: brighten one step.
-      - conditions: "{{ act == 'step_up' }}"
+      # Scene controller press while on: brighten one step (lights that are on only).
+      - conditions: "{{ act == 'step_up' and on_lights | count > 0 }}"
         sequence:
           - action: light.turn_on
             target:
-              entity_id: !input target_lights
+              entity_id: "{{ on_lights }}"
             data:
-              brightness_step_pct: "{{ dim_step | int(20) }}"
-              transition: "{{ (dim_interval | float(750) / 1500) | round(2) }}"
+              brightness_pct: >-
+                {{ [[level_pct | int, floor_pct | int] | max + step_pct | int, 100] | min }}
+              transition: "{{ step_s }}"
 
       - conditions: "{{ act == 'off' }}"
         sequence:
@@ -760,45 +792,54 @@ actions:
             target:
               entity_id: !input target_lights
 
-      # Hold up: brighten in steps until released.
+      # Hold up: brighten in steps until released or at 100%. Absolute levels,
+      # worked out from the starting level, never below the floor. Targets the
+      # lights that are on; if all are off, it brings them all up from the floor.
       - conditions: "{{ act == 'brighten' }}"
         sequence:
-          - repeat:
-              while:
-                - condition: template
-                  value_template: >-
-                    {{ repeat.index <= 20 and
-                       (target_lights | map('state_attr', 'brightness')
-                        | map('int', 0) | min) < 255 }}
-              sequence:
-                - action: light.turn_on
-                  target:
-                    entity_id: !input target_lights
-                  data:
-                    brightness_step_pct: "{{ dim_step | int(20) }}"
-                    transition: "{{ (dim_interval | float(750) / 1500) | round(2) }}"
-                - delay:
-                    milliseconds: "{{ dim_interval | int(750) }}"
+          - variables:
+              start: "{{ [level_pct | int, floor_pct | int] | max }}"
+              steps: "{{ ((100 - start | int) / step_pct | int) | round(0, 'ceil') | int }}"
+              targets: "{{ on_lights if on_lights | count > 0 else target_lights }}"
+          - if:
+              - condition: template
+                value_template: "{{ steps | int > 0 }}"
+            then:
+              - repeat:
+                  count: "{{ steps | int }}"
+                  sequence:
+                    - action: light.turn_on
+                      target:
+                        entity_id: "{{ targets }}"
+                      data:
+                        brightness_pct: "{{ [start | int + step_pct | int * repeat.index, 100] | min }}"
+                        transition: "{{ step_s }}"
+                    - delay:
+                        milliseconds: "{{ step_ms | int }}"
 
-      # Hold down: dim in steps until released, stopping before off.
+      # Hold down: dim in steps until released, landing exactly on the floor.
+      # Only lights that are on are touched; nothing happens if all are off.
+      # brightness_pct never goes below the floor, so this never turns lights off.
       - conditions: "{{ act == 'dim' }}"
         sequence:
-          - repeat:
-              while:
-                - condition: template
-                  value_template: >-
-                    {{ repeat.index <= 20 and
-                       (target_lights | map('state_attr', 'brightness')
-                        | map('int', 0) | max) > (dim_step | float(20) * 2.55 + 12) }}
-              sequence:
-                - action: light.turn_on
-                  target:
-                    entity_id: !input target_lights
-                  data:
-                    brightness_step_pct: "{{ 0 - dim_step | int(20) }}"
-                    transition: "{{ (dim_interval | float(750) / 1500) | round(2) }}"
-                - delay:
-                    milliseconds: "{{ dim_interval | int(750) }}"
+          - variables:
+              start: "{{ level_pct | int }}"
+              steps: "{{ ((start | int - floor_pct | int) / step_pct | int) | round(0, 'ceil') | int }}"
+          - if:
+              - condition: template
+                value_template: "{{ on_lights | count > 0 and steps | int > 0 }}"
+            then:
+              - repeat:
+                  count: "{{ steps | int }}"
+                  sequence:
+                    - action: light.turn_on
+                      target:
+                        entity_id: "{{ on_lights }}"
+                      data:
+                        brightness_pct: "{{ [start | int - step_pct | int * repeat.index, floor_pct | int] | max }}"
+                        transition: "{{ step_s }}"
+                    - delay:
+                        milliseconds: "{{ step_ms | int }}"
 
       - conditions: "{{ scene_to_run != '' }}"
         sequence:

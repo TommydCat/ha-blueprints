@@ -1,0 +1,137 @@
+blueprint:
+  name: Inovelli LED Brightness Sync
+  description: >-
+    Keeps the LED bar on Inovelli dimmers in smart-bulb mode matching the
+    brightness of the bulbs they control. In smart-bulb mode the LED bar shows
+    the dimmer's own level, so this sets that level to match the bulbs.
+
+
+    The dimmer's entity is never turned off, so the bulbs stay powered. Works
+    alongside Z-Wave Smart-Bulb Switch and Motion-Activated Area Lights: it
+    only reacts to bulb changes and never touches timers or bulbs.
+
+
+    **Test first:** set the dimmer's brightness to 20% in Developer Tools while
+    watching a bulb on that circuit. The bulb must stay at full power. If it
+    dims or flickers, smart-bulb mode isn't on, and this blueprint must not be
+    used on that switch.
+  domain: automation
+  author: TommydCat
+  source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/inovelli-led-sync.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    switch_loads:
+      name: Inovelli Dimmer Entities
+      description: >-
+        The Inovelli dimmers' own light entities (the same entities as Switch
+        Load Entities in Z-Wave Smart-Bulb Switch). On/off-only switches are
+        skipped, since they have no level to show.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: zwave_js
+              domain: light
+    target_lights:
+      name: Bulbs
+      description: The bulbs or bulb groups whose brightness the LED bar should show.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+    level_mode:
+      name: Brightness to Show
+      description: With several bulbs on at different levels, show the brightest or the average.
+      default: max
+      selector:
+        select:
+          options:
+            - label: Brightest bulb
+              value: max
+            - label: Average of bulbs that are on
+              value: average
+    off_level:
+      name: LED Level When Bulbs Are Off
+      description: >-
+        0 leaves the LED bar as it is. 1–10 shows a minimal bar. The dimmer is
+        never turned off.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 10
+          unit_of_measurement: "%"
+          mode: slider
+    min_change:
+      name: Minimum Change
+      description: >-
+        Skip updates smaller than this, to limit Z-Wave traffic (Adaptive
+        Lighting adjusts brightness often).
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 20
+          unit_of_measurement: "%"
+          mode: slider
+
+# restart + delay = debounce: during hold-to-dim, only the final level is sent.
+mode: restart
+max_exceeded: silent
+
+variables:
+  loads_in: !input switch_loads
+  lights_in: !input target_lights
+  level_mode: !input level_mode
+  off_level: !input off_level
+  min_change: !input min_change
+  loads: "{{ [loads_in] if loads_in is string else loads_in }}"
+  target_lights: "{{ [lights_in] if lights_in is string else lights_in }}"
+
+triggers:
+  # On/off changes only (not every attribute change).
+  - trigger: state
+    entity_id: !input target_lights
+    to: null
+  - trigger: state
+    entity_id: !input target_lights
+    attribute: brightness
+  - trigger: homeassistant
+    event: start
+
+conditions: []
+
+actions:
+  - delay:
+      milliseconds: 1500
+  - variables:
+      levels: >-
+        {{ target_lights | select('is_state', 'on') | map('state_attr', 'brightness')
+           | map('int', 0) | select('gt', 0) | list }}
+      target_pct: >-
+        {% if levels | count == 0 %}{{ off_level | int(0) }}
+        {% elif level_mode == 'average' %}{{ [((levels | sum) / (levels | count) / 2.55) | round(0) | int, 1] | max }}
+        {% else %}{{ [((levels | max) / 2.55) | round(0) | int, 1] | max }}{% endif %}
+  - condition: template
+    value_template: "{{ target_pct | int(0) > 0 }}"
+  - repeat:
+      for_each: "{{ loads }}"
+      sequence:
+        - variables:
+            modes: "{{ state_attr(repeat.item, 'supported_color_modes') or [] }}"
+            current_pct: >-
+              {{ ((state_attr(repeat.item, 'brightness') | int(0)) / 2.55) | round(0) | int
+                 if is_state(repeat.item, 'on') else 0 }}
+        - if:
+            - condition: template
+              value_template: >-
+                {{ modes | reject('eq', 'onoff') | list | count > 0
+                   and (current_pct | int - target_pct | int) | abs >= min_change | int(3) }}
+          then:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: "{{ target_pct | int }}"

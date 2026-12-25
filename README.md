@@ -198,6 +198,27 @@ Disable the old **Livingroom Scenes** automation once this is running.
 
 The blueprint reacts only to physical paddle presses (Z-Wave Central Scene events), so lights turned on by motion never count as a manual press. Dimming or scenes may make Adaptive Lighting treat the bulbs as manually controlled until they're turned off.
 
+### Inovelli LED Brightness Sync
+`blueprints/automation/inovelli-led-sync.yaml`
+
+[![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FTommydCat%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Finovelli-led-sync.yaml)
+
+In smart-bulb mode, an Inovelli dimmer's LED bar shows the dimmer's own level, not the bulbs'. This blueprint sets the dimmer's level to match the bulbs, so the bar shows their real brightness. Use one instance per set of bulbs. It's separate from **Z-Wave Smart-Bulb Switch** so bulb changes can't interrupt hold-to-dim.
+
+| Input | Description | Default |
+|---|---|---|
+| Inovelli Dimmer Entities | The dimmers' own light entities (same as Switch Load Entities) | — |
+| Bulbs | Bulbs or bulb groups to mirror | — |
+| Brightness to Show | Brightest bulb, or average of bulbs that are on | Brightest |
+| LED Level When Bulbs Are Off | 0 leaves the bar as is; 1–10 shows a minimal bar | 1% |
+| Minimum Change | Skip smaller changes to limit Z-Wave traffic | 3% |
+
+- **Never turns the dimmer off.** When the bulbs are off, it shows the minimal level instead, so the circuit stays powered.
+- **Debounced:** it waits 1.5 seconds after the last change, so hold-to-dim sends one update, not one per step.
+- **On/off-only switches are skipped.** They have no level to show.
+
+**Test before using it:** in **Developer Tools → Actions**, run `light.turn_on` on the dimmer's entity with `brightness_pct: 20` while watching a bulb on that circuit. The bulb must stay at full power. If it dims or flickers, smart-bulb mode isn't on, and this blueprint must not be used on that switch.
+
 ## Template Blueprints
 
 ### Time of Day

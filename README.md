@@ -271,6 +271,48 @@ In smart-bulb mode, an Inovelli dimmer's LED bar shows the dimmer's own level, n
 
 **Test before using it:** in **Developer Tools → Actions**, run `light.turn_on` on the dimmer's entity with `brightness_pct: 20` while watching a bulb on that circuit. The bulb must stay at full power. If it dims or flickers, smart-bulb mode isn't on, and this blueprint must not be used on that switch.
 
+### Switch LED Status
+`blueprints/automation/switch-led-status.yaml`
+
+[![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FTommydCat%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fswitch-led-status.yaml)
+
+Flashes a color on Inovelli LED bars (and optionally sets the ZEN32 main button's LED) when something happens, so you can see what the other blueprints just did. Use one instance per area.
+
+| Event | Source | Default color |
+|---|---|---|
+| Manual On | Switch Scenes (any press that starts Manual-On Hold) | Green |
+| Manual Off | Switch Scenes (any press that starts Manual-Off Hold) | Red |
+| Motion On | Motion Lights turned the lights on | Blue |
+| Timer Off | Motion Lights turned the lights off when the timer finished | Orange |
+| Sunrise Start | Dawn (sun rises above −6°) | Pink |
+| Sunrise Finish | Sunrise | Yellow |
+| Sunset Start | Sunset | Violet |
+| Sunset Finish | Dusk (sun drops below −6°) | White |
+| Custom 1–3 | An entity of your choice changes to a state of your choice | Cyan, yellow, violet |
+
+Set any color to **None** to skip that event. Manual and motion events are shown only for the instance's **Area Timer**, so each room's switches show that room's events.
+
+| Input | Description | Default |
+|---|---|---|
+| Inovelli Switches | Switches whose LED bar shows the events | — |
+| ZEN32 Scene Controllers | Optional: ZEN32s whose main button LED shows the last event | — |
+| Area Timer | The Motion Lights timer to watch for manual/motion events | — |
+| Event Colors | A color per event, or None | See above |
+| Show Custom Events | Shows three entity/state/color slots | Off |
+| Display | Inovelli effect, duration and LED brightness; parameter 99 byte order; ZEN32 color parameter; logbook | Slow blink, 5 s, 50% |
+
+**How it's shown:**
+- **Inovelli:** a temporary LED bar notification (parameter 99). It ends after **Duration** and the bar goes back to normal, so it doesn't interfere with **Inovelli LED Sync**.
+- **ZEN32:** the main button's LED changes color and stays until the next event. It only has white, blue, green and red, so similar colors share one (e.g. orange and pink show red). Set the main button's LED indicator mode to always on to see it.
+- **Logbook:** each event shown is also logged as **Switch LED Status**, e.g. `motion_on → blue (timer.living_room_...)`.
+
+**How the events get here:** Motion Lights and Switch Scenes now fire a `ha_blueprints_lights` event with `kind`, `timer` and (for Motion Lights) `area`. You can watch it in **Developer Tools → Events** or use it in your own automations.
+
+**Check on first use (not yet verified on your devices):**
+- **Inovelli byte order:** Inovelli's community and printed manual disagree on parameter 99's byte order for the VZW31-SN. If colors come out wrong or the notification lasts far too long, switch **Parameter 99 Byte Order**.
+- **Inovelli LED brightness range:** if the bar is far too bright or dim, the switch may expect 0–10 instead of 0–100.
+- **ZEN32 color parameter:** confirm the parameter number for the main button's LED color on the ZEN32's **Configure** page (default 6) before adding ZEN32s.
+
 ## Template Blueprints
 
 ### Time of Day

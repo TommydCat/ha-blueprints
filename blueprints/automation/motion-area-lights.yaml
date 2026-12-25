@@ -245,6 +245,12 @@ actions:
               - action: light.turn_on
                 target:
                   area_id: !input light_area
+          # Announce for Switch LED Status.
+          - event: ha_blueprints_lights
+            event_data:
+              kind: motion_on
+              timer: "{{ off_timer }}"
+              area: "{{ light_area }}"
 
       # All sensors clear: set the timer to Time to Remain On, but only if it
       # has less time left than that. A paused timer is left alone.
@@ -342,6 +348,11 @@ actions:
               area_id: !input light_area
             data:
               transition: !input off_transition
+          - event: ha_blueprints_lights
+            event_data:
+              kind: timer_off
+              timer: "{{ off_timer }}"
+              area: "{{ light_area }}"
 
       # Startup: timer idle, no motion, lights still on -> it expired while down.
       - conditions:

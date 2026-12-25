@@ -695,6 +695,12 @@ actions:
           - action: timer.cancel
             target:
               entity_id: !input off_timer
+      # Announce for Switch LED Status.
+      - event: ha_blueprints_lights
+        event_data:
+          kind: "{{ hold_kind }}"
+          timer: "{{ off_timer }}"
+          press: "{{ act }}"
 
   # 2b. Inovelli auxiliary scene: claim the other area through its own timer.
   - if:

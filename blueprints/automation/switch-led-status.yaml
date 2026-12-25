@@ -1,0 +1,400 @@
+blueprint:
+  name: Switch LED Status
+  description: >-
+    Shows lighting events as LED colors on Inovelli switches (and, optionally,
+    the ZEN32 main button), to make it easy to see what the other blueprints
+    just did.
+
+
+    Events: manual on and manual off (from Switch Scenes), motion on and timer
+    off (from Motion Lights), sunrise start and finish (dawn, sunrise), sunset
+    start and finish (sunset, dusk), and up to three custom entity states.
+    Set any event's color to None to skip it.
+
+
+    Motion Lights and Switch Scenes announce their events as a
+    `ha_blueprints_lights` event; this blueprint only reacts to the ones for
+    its own Area Timer.
+
+
+    Inovelli: shown as a temporary LED bar notification (parameter 99), which
+    ends after the duration and returns to normal. ZEN32: sets the main
+    button's LED color, which stays until the next event.
+  domain: automation
+  author: TommydCat
+  source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/switch-led-status.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    inovelli_devices:
+      name: Inovelli Switches
+      description: Inovelli switches whose LED bar shows the events.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: zwave_js
+              manufacturer: Inovelli
+    zen32_devices:
+      name: ZEN32 Scene Controllers
+      description: >-
+        Optional. ZEN32s whose main button LED shows the last event. Set the
+        main button's LED mode to always on in the device settings to see it.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: zwave_js
+              manufacturer: Zooz
+    area_timer:
+      name: Area Timer
+      description: >-
+        The Off Timer of the area to watch. Manual and motion events are shown
+        only when they're for this timer. Leave empty to show only sun and
+        custom events.
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: timer
+    colors:
+      name: Event Colors
+      icon: mdi:palette
+      collapsed: false
+      input:
+        color_manual_on: &color_select
+          name: Manual On
+          default: "85"
+          selector:
+            select:
+              options:
+                - label: None
+                  value: none
+                - label: Red
+                  value: "0"
+                - label: Orange
+                  value: "21"
+                - label: Yellow
+                  value: "42"
+                - label: Green
+                  value: "85"
+                - label: Cyan
+                  value: "127"
+                - label: Blue
+                  value: "170"
+                - label: Violet
+                  value: "212"
+                - label: Pink
+                  value: "234"
+                - label: White
+                  value: "255"
+        color_manual_off:
+          <<: *color_select
+          name: Manual Off
+          default: "0"
+        color_motion_on:
+          <<: *color_select
+          name: Motion On
+          default: "170"
+        color_timer_off:
+          <<: *color_select
+          name: Timer Off
+          default: "21"
+        color_sunrise_start:
+          <<: *color_select
+          name: Sunrise Start (dawn)
+          default: "234"
+        color_sunrise_finish:
+          <<: *color_select
+          name: Sunrise Finish (sunrise)
+          default: "42"
+        color_sunset_start:
+          <<: *color_select
+          name: Sunset Start (sunset)
+          default: "212"
+        color_sunset_finish:
+          <<: *color_select
+          name: Sunset Finish (dusk)
+          default: "255"
+    show_custom:
+      name: Show Custom Events
+      description: Show three slots for your own entity-state events.
+      default: false
+      selector:
+        boolean: {}
+    custom_events:
+      name: Custom Events
+      icon: mdi:tune-variant
+      collapsed: true
+      visible:
+        field: show_custom
+        value: true
+      input:
+        custom1_entity:
+          name: Custom 1 Entity
+          default: ""
+          selector:
+            entity: {}
+        custom1_state:
+          name: Custom 1 State
+          description: Shown when the entity changes to this state, e.g. on, open, home.
+          default: "on"
+          selector:
+            text: {}
+        custom1_color:
+          <<: *color_select
+          name: Custom 1 Color
+          default: "127"
+        custom2_entity:
+          name: Custom 2 Entity
+          default: ""
+          selector:
+            entity: {}
+        custom2_state:
+          name: Custom 2 State
+          default: "on"
+          selector:
+            text: {}
+        custom2_color:
+          <<: *color_select
+          name: Custom 2 Color
+          default: "42"
+        custom3_entity:
+          name: Custom 3 Entity
+          default: ""
+          selector:
+            entity: {}
+        custom3_state:
+          name: Custom 3 State
+          default: "on"
+          selector:
+            text: {}
+        custom3_color:
+          <<: *color_select
+          name: Custom 3 Color
+          default: "212"
+    display:
+      name: Display
+      icon: mdi:led-on
+      collapsed: true
+      input:
+        effect:
+          name: Inovelli Effect
+          default: "3"
+          selector:
+            select:
+              options:
+                - label: Solid
+                  value: "1"
+                - label: Fast blink
+                  value: "2"
+                - label: Slow blink
+                  value: "3"
+                - label: Pulse
+                  value: "4"
+                - label: Chase
+                  value: "5"
+        duration:
+          name: Inovelli Duration
+          description: How long the notification shows before the LED bar returns to normal.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: seconds
+              mode: slider
+        led_brightness:
+          name: Inovelli LED Brightness
+          default: 50
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+              mode: slider
+        byte_order:
+          name: Inovelli Parameter 99 Byte Order
+          description: >-
+            If colors come out wrong (e.g. a color shows as a very long or very
+            short duration), switch this.
+          default: duration_first
+          selector:
+            select:
+              options:
+                - label: Duration first (VZW31-SN, per Inovelli community)
+                  value: duration_first
+                - label: Color first (per printed manual)
+                  value: color_first
+        zen32_color_param:
+          name: ZEN32 Main Button LED Color Parameter
+          description: >-
+            Check the parameter number on the ZEN32's Configure page (the LED
+            color setting for the large button / relay) before enabling ZEN32s.
+          default: 6
+          selector:
+            number:
+              min: 1
+              max: 30
+              mode: box
+        log_events:
+          name: Log to Logbook
+          description: Write each shown event to the logbook, for debugging.
+          default: true
+          selector:
+            boolean: {}
+
+mode: queued
+max: 10
+max_exceeded: silent
+
+trigger_variables:
+  c1_entity: !input custom1_entity
+  c1_state: !input custom1_state
+  c2_entity: !input custom2_entity
+  c2_state: !input custom2_state
+  c3_entity: !input custom3_entity
+  c3_state: !input custom3_state
+  show_custom: !input show_custom
+
+triggers:
+  - trigger: event
+    event_type: ha_blueprints_lights
+    id: light_event
+  # Elevation only rises through -6° in the morning and falls through it at night.
+  - trigger: numeric_state
+    entity_id: sun.sun
+    attribute: elevation
+    above: -6
+    id: sunrise_start
+  - trigger: sun
+    event: sunrise
+    id: sunrise_finish
+  - trigger: sun
+    event: sunset
+    id: sunset_start
+  - trigger: numeric_state
+    entity_id: sun.sun
+    attribute: elevation
+    below: -6
+    id: sunset_finish
+  - trigger: template
+    value_template: "{{ show_custom and c1_entity != '' and is_state(c1_entity, c1_state) }}"
+    id: custom1
+  - trigger: template
+    value_template: "{{ show_custom and c2_entity != '' and is_state(c2_entity, c2_state) }}"
+    id: custom2
+  - trigger: template
+    value_template: "{{ show_custom and c3_entity != '' and is_state(c3_entity, c3_state) }}"
+    id: custom3
+
+variables:
+  inovelli_in: !input inovelli_devices
+  zen32_in: !input zen32_devices
+  area_timer: !input area_timer
+  effect: !input effect
+  duration: !input duration
+  led_brightness: !input led_brightness
+  byte_order: !input byte_order
+  zen32_color_param: !input zen32_color_param
+  log_events: !input log_events
+  color_map:
+    manual_on: !input color_manual_on
+    manual_off: !input color_manual_off
+    motion_on: !input color_motion_on
+    timer_off: !input color_timer_off
+    sunrise_start: !input color_sunrise_start
+    sunrise_finish: !input color_sunrise_finish
+    sunset_start: !input color_sunset_start
+    sunset_finish: !input color_sunset_finish
+    custom1: !input custom1_color
+    custom2: !input custom2_color
+    custom3: !input custom3_color
+  color_names:
+    "0": red
+    "21": orange
+    "42": yellow
+    "85": green
+    "127": cyan
+    "170": blue
+    "212": violet
+    "234": pink
+    "255": white
+  # Inovelli hue → ZEN32 color (0 white, 1 blue, 2 green, 3 red).
+  zen32_colors:
+    "0": 3
+    "21": 3
+    "234": 3
+    "42": 2
+    "85": 2
+    "127": 1
+    "170": 1
+    "212": 1
+    "255": 0
+  inovelli: "{{ [inovelli_in] if inovelli_in is string else inovelli_in }}"
+  # Only ZEN32s; other Zooz models in the list are skipped.
+  zen32: >-
+    {% set ns = namespace(l=[]) %}
+    {% for d in ([zen32_in] if zen32_in is string else zen32_in) %}
+      {% if (device_attr(d, 'model') or '') | upper is search('ZEN32') %}
+        {% set ns.l = ns.l + [d] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.l }}
+  ev: >-
+    {{ (trigger.event.data.kind | default('')) if trigger.id == 'light_event' else trigger.id }}
+  color: "{{ color_map.get(ev, 'none') }}"
+
+conditions:
+  - condition: template
+    value_template: "{{ color not in ['none', ''] }}"
+  # Manual and motion events count only for this area's timer.
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'light_event'
+         or (area_timer != '' and trigger.event.data.timer | default('') == area_timer) }}
+
+actions:
+  - variables:
+      hue: "{{ color | int(0) }}"
+      p99: >-
+        {% set d = duration | int(5) %}
+        {% set b = led_brightness | int(50) %}
+        {% set e = effect | int(3) %}
+        {% if byte_order == 'color_first' %}
+          {{ hue + b * 256 + d * 65536 + e * 16777216 }}
+        {% else %}
+          {{ d + b * 256 + hue * 65536 + e * 16777216 }}
+        {% endif %}
+  - if:
+      - condition: template
+        value_template: "{{ inovelli | count > 0 }}"
+    then:
+      - action: zwave_js.set_config_parameter
+        target:
+          device_id: "{{ inovelli }}"
+        data:
+          parameter: 99
+          value: "{{ p99 | int }}"
+  - if:
+      - condition: template
+        value_template: "{{ zen32 | count > 0 }}"
+    then:
+      - action: zwave_js.set_config_parameter
+        target:
+          device_id: "{{ zen32 }}"
+        data:
+          parameter: "{{ zen32_color_param | int }}"
+          value: "{{ zen32_colors.get(color, 0) }}"
+  - if:
+      - condition: template
+        value_template: "{{ log_events }}"
+    then:
+      - action: logbook.log
+        data:
+          name: Switch LED Status
+          message: >-
+            {{ ev }} → {{ color_names.get(color, color) }}
+            {%- if trigger.id == 'light_event' %} ({{ trigger.event.data.timer | default('') }}){% endif %}

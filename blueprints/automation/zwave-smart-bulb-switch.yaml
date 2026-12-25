@@ -1,0 +1,550 @@
+blueprint:
+  name: Z-Wave Smart-Bulb Switch
+  description: >-
+    Uses Zooz or Inovelli Z-Wave switches in smart-bulb mode to control smart
+    bulbs, and starts the area's Motion-Activated Area Lights timer so motion
+    leaves manually set lights alone.
+
+
+    Reacts to physical presses only (Central Scene events), so lights turned
+    on by motion are never mistaken for a manual press. Supports paddle
+    switches and dimmers (Zooz, Inovelli) and single buttons on Zooz scene
+    controllers (ZEN32): press to turn on or brighten, hold to turn off.
+
+
+    The switches' own load entities are kept on at all times so the bulbs stay
+    powered. **Remove those entities from the area used by Motion-Activated
+    Area Lights**, or area-wide turn-offs will cut power to the bulbs.
+  domain: automation
+  source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/zwave-smart-bulb-switch.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    switch_device:
+      name: Switches
+      description: >-
+        One or more Z-Wave switches of the same brand/type that control the
+        same bulbs (e.g. a 3-way). Use a separate instance for each type.
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: zwave_js
+    brand:
+      name: Switch Type
+      description: >-
+        Sets which scene numbers are the paddles or button. Check with
+        Developer Tools → Events → zwave_js_value_notification if unsure.
+      default: zooz
+      selector:
+        select:
+          options:
+            - label: "Zooz paddle/dimmer (Scene 1 = up, Scene 2 = down)"
+              value: zooz
+            - label: "Inovelli (Scene 1 = down, Scene 2 = up, Scene 3 = config)"
+              value: inovelli
+            - label: "Zooz scene controller (ZEN32): press = on/brighten, hold = off"
+              value: zooz_scene
+    zen32_button:
+      name: Scene Controller Button
+      description: Scene controller only. Button number (5 is the large ZEN32 button).
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 5
+          mode: box
+    switch_load:
+      name: Switch Load Entities
+      description: >-
+        The switches' own light or switch entities, which power the bulbs.
+        Each is turned back on if it is ever off for 2 seconds, and this
+        blueprint never turns them off.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: zwave_js
+              domain:
+                - light
+                - switch
+    target_lights:
+      name: Bulbs
+      description: The smart bulbs (or bulb group) these switches control. Do not include the switches' own entities.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+    up_scene:
+      name: Up Scene
+      description: >-
+        Optional. Scene for a single up press (or a scene controller press that
+        turns the lights on). If the lights are already on above about 47%
+        brightness, an up press leaves them as they are (see Skip Up Scene When
+        Bright). Without a scene, the bulbs are turned on plainly so Adaptive
+        Lighting sets them.
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: scene
+    up_scene_skip_bright:
+      name: Skip Up Scene When Bright
+      description: >-
+        On: an up press leaves the lights alone if any are already above about
+        47% brightness. Off: an up press always applies the Up Scene.
+      default: true
+      selector:
+        boolean: {}
+    off_timer:
+      name: Area Timer
+      description: The Off Timer used by this area's Motion-Activated Area Lights instance.
+      selector:
+        entity:
+          filter:
+            - domain: timer
+    on_hold:
+      name: Manual-On Hold
+      description: >-
+        Timer length after the lights are turned on or adjusted at a switch.
+        Motion is ignored and the lights turn off when it finishes. 0 cancels
+        the timer instead.
+      default:
+        hours: 2
+      selector:
+        duration: {}
+    off_hold:
+      name: Manual-Off Hold
+      description: >-
+        Timer length after the lights are turned off at a switch. Motion
+        won't turn them back on until it finishes. 0 cancels the timer instead.
+      default:
+        minutes: 10
+      selector:
+        duration: {}
+    scenes:
+      name: Multi-Tap Scenes
+      icon: mdi:palette
+      collapsed: true
+      input:
+        scene_up_2x:
+          name: Up ×2 Scene
+          description: Optional. Without one, up ×2 sets the bulbs to full brightness. On a scene controller, "Up" means the button.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_up_3x:
+          name: Up ×3 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_up_4x:
+          name: Up ×4 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_up_5x:
+          name: Up ×5 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_down_2x:
+          name: Down ×2 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_down_3x:
+          name: Down ×3 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_down_4x:
+          name: Down ×4 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_down_5x:
+          name: Down ×5 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+    config_button:
+      name: Config Button (Inovelli)
+      icon: mdi:gesture-tap-button
+      collapsed: true
+      input:
+        scene_config:
+          name: Config ×1 Scene
+          description: >-
+            Optional. The config button never touches this switch's Bulbs or
+            Area Timer, so it can control a different area (e.g. a hallway).
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_config_2x:
+          name: Config ×2 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_config_3x:
+          name: Config ×3 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_config_4x:
+          name: Config ×4 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        scene_config_5x:
+          name: Config ×5 Scene
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        config_timer:
+          name: Config Area Timer
+          description: >-
+            Optional. The Off Timer of the area the config scenes control.
+            Started with Manual-On Hold whenever a config scene runs, so that
+            area's motion leaves the scene alone.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: timer
+        config_action:
+          name: Config Custom Actions
+          description: >-
+            Optional. Runs on every config press, after any config scene. The
+            variable config_taps is 1–5 for presses and 0 for a hold, so a
+            choose on it can do something different for each.
+          default: []
+          selector:
+            action: {}
+    dimming:
+      name: Hold-to-Dim
+      icon: mdi:brightness-6
+      collapsed: true
+      input:
+        dim_step:
+          name: Step Size
+          default: 20
+          selector:
+            number:
+              min: 5
+              max: 50
+              step: 5
+              unit_of_measurement: "%"
+        dim_interval:
+          name: Step Interval
+          default: 750
+          selector:
+            number:
+              min: 250
+              max: 2000
+              step: 50
+              unit_of_measurement: ms
+
+# restart: a KeyReleased event starts a new run, which ends a hold-to-dim loop.
+# The device/button filter is in conditions, so presses on other switches
+# never restart (and interrupt) this instance.
+mode: restart
+max_exceeded: silent
+
+variables:
+  brand: !input brand
+  button: !input zen32_button
+  devices_in: !input switch_device
+  loads_in: !input switch_load
+  target_lights: !input target_lights
+  up_scene: !input up_scene
+  up_scene_skip_bright: !input up_scene_skip_bright
+  off_timer: !input off_timer
+  on_hold: !input on_hold
+  off_hold: !input off_hold
+  scene_up_2x: !input scene_up_2x
+  scene_up_3x: !input scene_up_3x
+  scene_up_4x: !input scene_up_4x
+  scene_up_5x: !input scene_up_5x
+  scene_down_2x: !input scene_down_2x
+  scene_down_3x: !input scene_down_3x
+  scene_down_4x: !input scene_down_4x
+  scene_down_5x: !input scene_down_5x
+  scene_config: !input scene_config
+  scene_config_2x: !input scene_config_2x
+  scene_config_3x: !input scene_config_3x
+  scene_config_4x: !input scene_config_4x
+  scene_config_5x: !input scene_config_5x
+  config_timer: !input config_timer
+  dim_step: !input dim_step
+  dim_interval: !input dim_interval
+  # Accept a single value as well as a list.
+  devices: "{{ [devices_in] if devices_in is string else devices_in }}"
+  loads: "{{ [loads_in] if loads_in is string else loads_in }}"
+  is_scene_ctrl: "{{ brand == 'zooz_scene' }}"
+  up_key: "{{ button | int(5) if brand == 'zooz_scene' else (2 if brand == 'inovelli' else 1) }}"
+  down_key: "{{ -1 if brand == 'zooz_scene' else (1 if brand == 'inovelli' else 2) }}"
+  config_key: "{{ 3 if brand == 'inovelli' else -1 }}"
+  # Central Scene: property_key = scene number; value_raw 0 = pressed,
+  # 1 = released, 2 = held, 3-6 = pressed 2x-5x.
+  key: "{{ trigger.event.data.property_key | int(-2) if trigger.id == 'press' else -2 }}"
+  raw: "{{ trigger.event.data.value_raw | int(-1) if trigger.id == 'press' else -1 }}"
+  lights_bright: >-
+    {{ target_lights | select('is_state', 'on') | map('state_attr', 'brightness')
+       | map('int', 0) | select('gt', 120) | list | count > 0 }}
+  lights_on: "{{ target_lights | select('is_state', 'on') | list | count > 0 }}"
+  act: >-
+    {% set up = key == up_key %}
+    {% set down = key == down_key %}
+    {% set taps = {3: 2, 4: 3, 5: 4, 6: 5} %}
+    {% if trigger.id != 'press' %}none
+    {% elif raw == 1 %}stop
+    {% elif up and raw == 0 and is_scene_ctrl %}{{ 'step_up' if lights_on else 'on' }}
+    {% elif up and raw == 2 and is_scene_ctrl %}off
+    {% elif up and raw == 0 %}on
+    {% elif down and raw == 0 %}off
+    {% elif up and raw == 2 and not is_scene_ctrl %}brighten
+    {% elif down and raw == 2 %}dim
+    {% elif up and raw in taps %}up_{{ taps[raw] }}
+    {% elif down and raw in taps %}down_{{ taps[raw] }}
+    {% elif key == config_key and raw == 0 %}config
+    {% elif key == config_key and raw == 2 %}config_hold
+    {% elif key == config_key and raw in taps %}config_{{ taps[raw] }}
+    {% else %}none{% endif %}
+  # 1-5 for config presses, 0 for a config hold, -1 otherwise.
+  config_taps: >-
+    {% if act == 'config_hold' %}0
+    {% elif act == 'config' %}1
+    {% elif act.startswith('config_') %}{{ act[7:] | int(-1) }}
+    {% else %}-1{% endif %}
+  scene_to_run: >-
+    {% set m = {'up_2': scene_up_2x, 'up_3': scene_up_3x, 'up_4': scene_up_4x,
+       'up_5': scene_up_5x, 'down_2': scene_down_2x, 'down_3': scene_down_3x,
+       'down_4': scene_down_4x, 'down_5': scene_down_5x, 'config': scene_config,
+       'config_2': scene_config_2x, 'config_3': scene_config_3x,
+       'config_4': scene_config_4x, 'config_5': scene_config_5x} %}
+    {{ m.get(act, '') }}
+  # What the press means for the area timer: on hold, off hold, or nothing.
+  # Config presses never touch this switch's timer (see Config Area Timer).
+  hold_kind: >-
+    {% if act.startswith('config') %}skip
+    {% elif act == 'off' %}manual_off
+    {% elif act in ['on', 'step_up', 'brighten', 'dim', 'up_2'] or scene_to_run != '' %}manual_on
+    {% else %}skip{% endif %}
+  on_seconds: >-
+    {% if on_hold is mapping %}
+      {{ (on_hold.days | default(0)) * 86400 + (on_hold.hours | default(0)) * 3600
+         + (on_hold.minutes | default(0)) * 60 + (on_hold.seconds | default(0)) }}
+    {% else %}
+      {{ as_timedelta(on_hold | string).total_seconds() | int }}
+    {% endif %}
+  off_seconds: >-
+    {% if off_hold is mapping %}
+      {{ (off_hold.days | default(0)) * 86400 + (off_hold.hours | default(0)) * 3600
+         + (off_hold.minutes | default(0)) * 60 + (off_hold.seconds | default(0)) }}
+    {% else %}
+      {{ as_timedelta(off_hold | string).total_seconds() | int }}
+    {% endif %}
+
+triggers:
+  - trigger: event
+    event_type: zwave_js_value_notification
+    event_data:
+      command_class: 91
+    id: press
+  - trigger: state
+    entity_id: !input switch_load
+    to: "off"
+    for:
+      seconds: 2
+    id: load_off
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'press'
+         or (trigger.event.data.device_id in devices
+             and key in [up_key, down_key, config_key]) }}
+
+actions:
+  # 1. Keep the bulbs powered.
+  - if:
+      - condition: template
+        value_template: "{{ trigger.id in ['load_off', 'ha_start'] }}"
+    then:
+      - variables:
+          off_loads: "{{ loads | select('is_state', 'off') | list }}"
+      - if:
+          - condition: template
+            value_template: "{{ off_loads | count > 0 }}"
+        then:
+          - action: homeassistant.turn_on
+            target:
+              entity_id: "{{ off_loads }}"
+      - stop: Switch loads checked
+
+  # 2. Set the area timer first, so motion can't act in between.
+  - if:
+      - condition: template
+        value_template: "{{ hold_kind != 'skip' }}"
+    then:
+      - variables:
+          hold_seconds: "{{ on_seconds if hold_kind == 'manual_on' else off_seconds }}"
+      - if:
+          - condition: template
+            value_template: "{{ hold_seconds | int(0) > 0 }}"
+        then:
+          - action: timer.start
+            target:
+              entity_id: !input off_timer
+            data:
+              duration: "{{ hold_seconds | int }}"
+        else:
+          - action: timer.cancel
+            target:
+              entity_id: !input off_timer
+
+  # 2b. Config scene: claim the other area through its own timer.
+  - if:
+      - condition: template
+        value_template: >-
+          {{ act.startswith('config') and scene_to_run != '' and config_timer != '' }}
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ on_seconds | int(0) > 0 }}"
+        then:
+          - action: timer.start
+            target:
+              entity_id: "{{ config_timer }}"
+            data:
+              duration: "{{ on_seconds | int }}"
+        else:
+          - action: timer.cancel
+            target:
+              entity_id: "{{ config_timer }}"
+
+  # 3. Control the bulbs.
+  - choose:
+      - conditions: "{{ act == 'on' and up_scene != '' }}"
+        sequence:
+          # Optionally leave bright lights alone, so a press doesn't undo manual tweaks.
+          - if:
+              - condition: template
+                value_template: "{{ not (up_scene_skip_bright and lights_bright) }}"
+            then:
+              - action: scene.turn_on
+                target:
+                  entity_id: "{{ up_scene }}"
+
+      - conditions: "{{ act == 'on' }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input target_lights
+
+      # Scene controller press while on: brighten one step.
+      - conditions: "{{ act == 'step_up' }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input target_lights
+            data:
+              brightness_step_pct: "{{ dim_step | int(20) }}"
+              transition: "{{ (dim_interval | float(750) / 1500) | round(2) }}"
+
+      - conditions: "{{ act == 'off' }}"
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: !input target_lights
+
+      # Hold up: brighten in steps until released.
+      - conditions: "{{ act == 'brighten' }}"
+        sequence:
+          - repeat:
+              while:
+                - condition: template
+                  value_template: >-
+                    {{ repeat.index <= 20 and
+                       (target_lights | map('state_attr', 'brightness')
+                        | map('int', 0) | min) < 255 }}
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: !input target_lights
+                  data:
+                    brightness_step_pct: "{{ dim_step | int(20) }}"
+                    transition: "{{ (dim_interval | float(750) / 1500) | round(2) }}"
+                - delay:
+                    milliseconds: "{{ dim_interval | int(750) }}"
+
+      # Hold down: dim in steps until released, stopping before off.
+      - conditions: "{{ act == 'dim' }}"
+        sequence:
+          - repeat:
+              while:
+                - condition: template
+                  value_template: >-
+                    {{ repeat.index <= 20 and
+                       (target_lights | map('state_attr', 'brightness')
+                        | map('int', 0) | max) > (dim_step | float(20) * 2.55 + 12) }}
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: !input target_lights
+                  data:
+                    brightness_step_pct: "{{ 0 - dim_step | int(20) }}"
+                    transition: "{{ (dim_interval | float(750) / 1500) | round(2) }}"
+                - delay:
+                    milliseconds: "{{ dim_interval | int(750) }}"
+
+      - conditions: "{{ scene_to_run != '' }}"
+        sequence:
+          - action: scene.turn_on
+            target:
+              entity_id: "{{ scene_to_run }}"
+
+      # Up ×2 without a scene: full brightness.
+      - conditions: "{{ act == 'up_2' }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input target_lights
+            data:
+              brightness_pct: 100
+
+  # 4. Config button custom actions (config_taps: 1-5 press, 0 hold).
+  - choose:
+      - conditions: "{{ config_taps | int(-1) >= 0 }}"
+        sequence: !input config_action

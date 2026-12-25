@@ -22,6 +22,8 @@ Turns on every light in a selected area on motion. When all selected sensors are
 | Off Timer | A dedicated timer helper (one per instance) | — |
 | Time to Remain On | How long the lights stay on after all sensors are clear | 2 min |
 | Turn-Off Transition | Fade-out time in seconds | 15 |
+| Night Mode | Optional: periods, Time of Day sensor, and a scene or brightness for motion at night | Off |
+| Dim Before Off | Optional: warning time and brightness before the lights turn off | Off |
 
 You can run several instances with the same sensors as long as each one uses its own area **and its own timer**. Adaptive Lighting still works: lights are turned on with no brightness or color data, so Adaptive Lighting sets those values.
 
@@ -47,6 +49,24 @@ Never share a timer between instances. If two instances share one, each will tur
 | Home Assistant starts | If the timer is idle, all sensors are clear and lights are on, lights off (covers a timer that expired while HA was down) |
 
 Cancelling the timer (`timer.cancel`) never turns the lights off. Only the `timer.finished` event does.
+
+#### Night Mode
+
+During the selected **Night Periods** (from the Time of Day sensor), motion turns the lights on with the **Night Scene**, or at **Night Brightness** (default 10%) if no scene is set. Outside those periods, lights turn on plainly so Adaptive Lighting sets them. Leave **Night Periods** empty to turn it off. Requires the **Time of Day** template blueprint below.
+
+#### Dim Before Off
+
+With **Warning Time** above 0, the lights dim to **Warning Brightness** (default 30%) when the timer finishes, instead of turning straight off. Lights already dimmer than that are left alone.
+
+| During the warning | Result |
+|---|---|
+| Motion | Lights go back to how they were (saved in a snapshot scene, `scene.motion_dim_<timer name>`), and the timer restarts when the sensors clear |
+| A switch starts the timer | The warning ends and the switch's choice stands |
+| Nothing | Lights turn off with **Turn-Off Transition** |
+
+Recommended: 20–30 seconds. It helps most with slow-to-report sensors like Arlo cameras.
+
+**Adaptive Lighting:** Night Mode and the dim warning both set brightness directly. If Adaptive Lighting's *take over control* is on, it may treat those lights as manually controlled until they're turned off, at which point it resets.
 
 #### Manual control through the timer
 
@@ -79,6 +99,8 @@ Other ways to use the timer:
 #### Upgrading from the earlier version
 
 **Off Timer** is a new required input. After re-importing, existing instances fail to load until you create a timer for each one, open the instance, select its timer and save.
+
+**Night Mode** and **Dim Before Off** are optional and off by default, so existing instances behave the same after re-importing until you turn them on.
 
 To update, re-import the blueprint from the same URL.
 

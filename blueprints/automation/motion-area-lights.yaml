@@ -8,6 +8,11 @@ blueprint:
     finishes, the lights turn off.
 
 
+    Optional **Night Mode** turns lights on dim (or with a scene) during chosen
+    Time of Day periods. Optional **Dim Before Off** dims the lights as a
+    warning before they turn off; motion during the warning restores them.
+
+
     Other automations (e.g. light switches) can claim the lights by starting
     the timer with a long duration. Motion is ignored while the timer runs.
 
@@ -20,7 +25,7 @@ blueprint:
     Designed to run as multiple instances sharing the same motion sensors —
     give each instance its own unique area and timer. Works alongside Adaptive
     Lighting (lights are turned on without brightness/color data so Adaptive
-    Lighting can apply its values).
+    Lighting can apply its values, except in Night Mode).
   domain: automation
   source_url: https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml
   homeassistant:
@@ -74,6 +79,81 @@ blueprint:
           max: 300
           unit_of_measurement: seconds
           mode: slider
+    night_mode:
+      name: Night Mode
+      icon: mdi:weather-night
+      collapsed: true
+      input:
+        night_periods:
+          name: Night Periods
+          description: >-
+            Time of Day periods when motion turns the lights on dim. Leave
+            empty to turn Night Mode off.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - Morning
+                - Afternoon
+                - Evening
+                - Night
+                - Day
+        tod_sensor:
+          name: Time of Day Sensor
+          description: The sensor made by the Time of Day template blueprint.
+          default: sensor.time_of_day
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        night_scene:
+          name: Night Scene
+          description: >-
+            Optional. Scene to apply instead of Night Brightness. Include only
+            this area's lights.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: scene
+        night_brightness:
+          name: Night Brightness
+          description: Brightness used in Night Mode when no Night Scene is set.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+              mode: slider
+    dim_warning:
+      name: Dim Before Off
+      icon: mdi:brightness-4
+      collapsed: true
+      input:
+        dim_seconds:
+          name: Warning Time
+          description: >-
+            How long the lights stay dimmed before turning off. Motion during
+            this time restores them. 0 turns the warning off.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 120
+              unit_of_measurement: seconds
+              mode: slider
+        dim_level:
+          name: Warning Brightness
+          description: Brightness during the warning. Lights already dimmer than this are left as they are.
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+              mode: slider
 
 mode: queued
 max: 10
@@ -86,6 +166,14 @@ variables:
   off_timer: !input off_timer
   light_area: !input light_area
   no_motion_wait: !input no_motion_wait
+  night_periods: !input night_periods
+  tod_sensor: !input tod_sensor
+  night_scene: !input night_scene
+  night_brightness: !input night_brightness
+  dim_seconds: !input dim_seconds
+  dim_level: !input dim_level
+  # One snapshot scene per instance, named after its timer.
+  snapshot_id: "{{ 'motion_dim_' ~ off_timer.split('.')[1] }}"
   wait_seconds: >-
     {% if no_motion_wait is mapping %}
       {{ (no_motion_wait.days | default(0)) * 86400
@@ -133,12 +221,30 @@ actions:
             state: idle
           - condition: template
             value_template: >-
-              {{ area_entities(light_area) | select('match', 'light\.')
+              {{ area_entities(light_area) | select('match', 'light[.]')
                  | select('is_state', 'on') | list | count == 0 }}
         sequence:
-          - action: light.turn_on
-            target:
-              area_id: !input light_area
+          - if:
+              - condition: template
+                value_template: "{{ states(tod_sensor) in night_periods }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ night_scene != '' }}"
+                then:
+                  - action: scene.turn_on
+                    target:
+                      entity_id: "{{ night_scene }}"
+                else:
+                  - action: light.turn_on
+                    target:
+                      area_id: !input light_area
+                    data:
+                      brightness_pct: "{{ night_brightness | int(10) }}"
+            else:
+              - action: light.turn_on
+                target:
+                  area_id: !input light_area
 
       # All sensors clear: set the timer to Time to Remain On, but only if it
       # has less time left than that. A paused timer is left alone.
@@ -162,7 +268,7 @@ actions:
             data:
               duration: !input no_motion_wait
 
-      # Timer finished: lights off if nothing is moving.
+      # Timer finished: optional dim warning, then lights off if nothing moved.
       - conditions:
           - condition: trigger
             id: timer_finished
@@ -170,6 +276,67 @@ actions:
             value_template: >-
               {{ motion_sensors | select('is_state', 'on') | list | count == 0 }}
         sequence:
+          - variables:
+              lights_on: >-
+                {{ area_entities(light_area) | select('match', 'light[.]')
+                   | select('is_state', 'on') | list }}
+          - if:
+              - condition: template
+                value_template: "{{ dim_seconds | int(0) > 0 and lights_on | count > 0 }}"
+            then:
+              - action: scene.create
+                data:
+                  scene_id: "{{ snapshot_id }}"
+                  snapshot_entities: "{{ lights_on }}"
+              - variables:
+                  to_dim: >-
+                    {% set ns = namespace(l=[]) %}
+                    {% for e in lights_on %}
+                      {% if state_attr(e, 'brightness') | int(0) > dim_level | float(30) * 2.55 %}
+                        {% set ns.l = ns.l + [e] %}
+                      {% endif %}
+                    {% endfor %}
+                    {{ ns.l }}
+              - if:
+                  - condition: template
+                    value_template: "{{ to_dim | count > 0 }}"
+                then:
+                  - action: light.turn_on
+                    target:
+                      entity_id: "{{ to_dim }}"
+                    data:
+                      brightness_pct: "{{ dim_level | int(30) }}"
+                      transition: 2
+              - wait_for_trigger:
+                  - trigger: state
+                    entity_id: !input motion_sensors
+                    to: "on"
+                    id: motion
+                  # A switch or other automation claimed the lights.
+                  - trigger: state
+                    entity_id: !input off_timer
+                    to: active
+                    id: claimed
+                timeout:
+                  seconds: "{{ dim_seconds | int }}"
+                continue_on_timeout: true
+              - choose:
+                  - conditions: "{{ wait.trigger is not none and wait.trigger.id == 'motion' }}"
+                    sequence:
+                      - action: scene.turn_on
+                        target:
+                          entity_id: "scene.{{ snapshot_id }}"
+                        data:
+                          transition: 1
+                      - stop: Motion during the dim warning; lights restored
+                  - conditions: "{{ wait.trigger is not none }}"
+                    sequence:
+                      - stop: Lights claimed during the dim warning
+          # Re-check: nothing moved and nobody claimed the lights meanwhile.
+          - condition: template
+            value_template: >-
+              {{ is_state(off_timer, 'idle')
+                 and motion_sensors | select('is_state', 'on') | list | count == 0 }}
           - action: light.turn_off
             target:
               area_id: !input light_area
@@ -186,7 +353,7 @@ actions:
           - condition: template
             value_template: >-
               {{ motion_sensors | select('is_state', 'on') | list | count == 0
-                 and area_entities(light_area) | select('match', 'light\.')
+                 and area_entities(light_area) | select('match', 'light[.]')
                  | select('is_state', 'on') | list | count > 0 }}
         sequence:
           - action: light.turn_off

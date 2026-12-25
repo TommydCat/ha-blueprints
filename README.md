@@ -22,7 +22,7 @@ They're separate on purpose. LED Sync restarts on every brightness change so it 
 
 **Order:**
 1. Create the timer helper (Restore on).
-2. Apply the **Recommended device settings** (bulbs on first) and move each switch's own entity out of the room's area.
+2. Apply the **Recommended device settings** (bulbs on first). If Motion Lights will use **Lighting Area** instead of **Lights**, also take each switch out of the room's area (see **Before you set it up**).
 3. Create **Motion Lights**, then **Switch Scenes**, then turn off the room's old automations.
 4. Add **Inovelli LED Sync**, after the 20% test in its section.
 5. Add **Switch LED Status** last.
@@ -31,7 +31,7 @@ They're separate on purpose. LED Sync restarts on every brightness change so it 
 
 | Test | Expected |
 |---|---|
-| Walk in, then leave | Lights on; off about 2 minutes after the sensors clear. LED Status: blue, then orange |
+| Walk in, then leave | Lights on together, at Adaptive Lighting's brightness and color (not their last setting); off about 2 minutes after the sensors clear. LED Status: blue, then orange |
 | Press up | Up Scene; timer shows about 2 hours; walking past changes nothing. LED Status: green |
 | Press down | Lights off; timer shows about 10 minutes; walking past keeps them off. LED Status: red |
 | Hold up / hold down | Ramp stops within one step of letting go; never turns off at the bottom |
@@ -49,11 +49,12 @@ If something's off, the automation's **Traces** and the logbook entries from **S
 Or go to **Settings → Automations & Scenes → Blueprints → Import Blueprint** and paste:
 `https://github.com/TommydCat/ha-blueprints/blob/main/blueprints/automation/motion-area-lights.yaml`
 
-Turns on every light in a selected area on motion. When all selected sensors are clear, a timer starts. When the timer finishes, the lights turn off.
+Turns on the selected lights (or every light in a selected area) on motion. When all selected sensors are clear, a timer starts. When the timer finishes, the lights turn off.
 
 | Input | Description | Default |
 |---|---|---|
-| Lighting Area | Area whose lights are controlled (one area per instance) | — |
+| Lights | Lights or light groups to control, e.g. a Hue room group. Recommended | — |
+| Lighting Area | Used only when **Lights** is empty: every light in the area is controlled | — |
 | Motion Sensors | One or more `binary_sensor` motion entities (e.g. Arlo) | — |
 | Off Timer | A dedicated timer helper (one per instance) | — |
 | Time to Remain On | How long the lights stay on after all sensors are clear | 2 min |
@@ -61,7 +62,11 @@ Turns on every light in a selected area on motion. When all selected sensors are
 | Night Mode | Optional: periods, Time of Day sensor, and a scene or brightness for motion at night | Off |
 | Dim Before Off | Optional: warning time and brightness before the lights turn off | Off |
 
-You can run several instances with the same sensors as long as each one uses its own area **and its own timer**. Adaptive Lighting still works: lights are turned on with no brightness or color data, so Adaptive Lighting sets those values.
+You can run several instances with the same sensors as long as each one controls its own lights **and uses its own timer**. Adaptive Lighting still works: lights are turned on with no brightness or color data, so Adaptive Lighting sets those values.
+
+**Lights vs. Lighting Area:**
+- **Lights (recommended):** pick the room's Hue group, e.g. `light.livingroom`. Each change is one group command, so the bulbs change together. Only the picked lights are touched, so switches can stay in the room's area. "Are any lights on" checks and the dim-before-off snapshot look at the bulbs inside the group, so a restore puts each bulb back at its own level.
+- **Lighting Area:** every light entity in the area gets its own command (bulbs may come on one after another), and any switch entities in the area are included. Use it only when there's no group. Instances made before **Lights** existed keep using their area until you set **Lights**.
 
 #### Prerequisite: one timer helper per instance
 
@@ -168,7 +173,11 @@ Requires Home Assistant **2026.11** or later, for the **Show Auxiliary Buttons**
 
 #### Before you set it up
 
-1. **Remove the switch's own entity from the area.** Motion Lights turns off every light in its area. If the switch's entity is in that area, the turn-off cuts power to the bulbs. Go to **Settings → Devices & services → Entities**, open the switch's light (or switch) entity, open its settings, turn off **Use device area** and assign it to a different area, e.g. a "Switch Loads" area with no motion instance. Leaving it empty isn't enough: an entity with no area of its own takes its device's area. The switch device itself can stay in the room.
+1. **If Motion Lights uses Lighting Area, take the switch out of the room's area.** Skip this if Motion Lights uses **Lights** (a group): it then never touches the switch. With an area, Motion Lights acts on every light in it, including a switch's own light entity. LED Sync keeps that entity at 1%, so it always looks "on" and motion would be ignored, and area-wide turn-offs would reach the switch. Either:
+   - **Unassign the switch device** (**Settings → Devices & services → Devices**, open the switch, clear its area). Its entities go with it, as long as none has its own area set. If one does, open that entity's settings and turn **Use device area** back on.
+   - **Or** keep the device in the room and give just its light entity a different area (e.g. "Switch Loads"). Clearing only the entity's area isn't enough, because it then takes the device's area.
+
+   Check with `{{ area_entities('living_room') | select('match','light[.]') | list }}` in **Developer Tools → Template**: only bulbs and bulb groups should be listed.
 2. **Apply the recommended device settings** below. The blueprint doesn't keep the loads powered; the switches' own settings do.
 3. **Check the paddle mapping.** In **Developer Tools → Events**, listen for `zwave_js_value_notification` and press each paddle. `property_key` is the scene number and `value_raw` is the press type (0 = press, 1 = release, 2 = hold, 3–6 = 2×–5×). Zooz paddles and dimmers use `001` = up and `002` = down, and send a release after a hold (confirmed). Inovelli uses `001` = down and `002` = up, and also sends a release after a hold (confirmed). The auxiliary (config) button is expected to be `003` (not yet confirmed).
 
